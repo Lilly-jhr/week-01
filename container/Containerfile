@@ -1,0 +1,17 @@
+# Pi sandbox for local experiments (E1–E7) and plugin development.
+# Pi has no permission prompts and extensions run with full access, so Pi only ever runs here:
+# no host $HOME, no keys except the OpenRouter key passed at run time.
+FROM docker.io/library/node:22-bookworm-slim
+
+ARG PI_VERSION=1.8.0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git ca-certificates python3 python3-pip ripgrep \
+ && rm -rf /var/lib/apt/lists/* \
+ && npm install -g --ignore-scripts "@earendil-works/pi-coding-agent@${PI_VERSION}" \
+ && pi --version
+
+# Non-root user; the workspace is bind-mounted at /work.
+RUN useradd -m -s /bin/bash agent
+USER agent
+WORKDIR /work
+ENTRYPOINT ["pi"]

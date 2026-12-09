@@ -1,0 +1,2 @@
+{"exp":"E4-compaction","model":"qwen3.7-flash","thinking":"off","plan":[{"after":5,"do":"compact"}],"started":"2026-12-08T13:47:41Z","pi_image":"localhost/trp-pi:1.8.0"}
+{"exit_code":0,"finished":"2026-12-08T13:47:50Z","workspace":"/tmp/probe-ws-kfHLDA"}

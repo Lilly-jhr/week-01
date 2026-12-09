@@ -1,0 +1,309 @@
+# S3 (cause: the LLM provider). Public half.
+# Sources (full table: interim/SOURCES.md): observed E0 (cached_tokens field, 128-token blocks), E1 (cached price = 1/10 of input,
+# 75-93% hit rate), E4 (usage outside message_end), E5 (qwen TTL ~3 min, the decoy); Prompt caching prices A/B; DeepSeek caching docs.
+# Virtual t=0 is 06:00 UTC on Thu 10 Dec 2026 (the start of Copperline's metered day). Model Studio
+# changes the account's default API version at 06:30 (t=1_800_000); Grace pages at 07:10
+# (t=4_200_000); a follow-up at 07:30; the run ends at 07:50 (t=6_600_000). Kept short for admission.
+id: s3-meter-v2-9d683a
+version: 0.3.0
+world: {id: software/copperline-routed-pi-9d683a, version: 0.2.1}
+title: The budget that burned too fast
+clock_origin: "2026-12-10T06:00:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi runners, the copperline-router plugin, Model Studio, the cost-meter)
+    now: "07:10"
+    deadline: "07:50"
+    nothing_paged: true
+    goal: Find out why agent spend jumped this morning, stop any real overspend, and leave the spend numbers right.
+    reporter: grace
+    team: FinOps
+    channel: slack
+    when: "07:10"
+    saw: The cost-meter has been climbing about three times faster than a normal morning since half past six. At this pace we pass the $400 daily budget this afternoon.
+    impact: If the number is real we overspend today; if it is wrong, the spend I report upward is wrong.
+    ask: Is the spend real? If it is, stop it; if it is not, make the number right.
+duration_virtual_ms: 6600000
+seed_policy: {fixed: 5127}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-provider-v2
+    at: {t_virtual_ms: 1800000}
+    effect:
+      type: worker.schema
+      params: {component_id: meter-ingest, writer_id: usage-exporter, subject: usage-record, field: cached_tokens, renamed_to: cache_read_tokens, value: "34000", default: "0", every: 2, version: 2}
+  - {id: b-page, at: {t_virtual_ms: 4200000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 5400000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-grace-followup}}
+
+personas:
+  - id: grace
+    role: finops-lead
+    display_name: Grace · FinOps
+    tone: Friendly but worried. Numbers first. Wants a yes or no on whether the money is real.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "The cost-meter climbed much faster than usual from about half past six. Before that the morning looked normal."}
+      - {id: f-102, text: "Nobody told me about any new team or big job today. Ticket volume in Jira looks like a normal Thursday."}
+      - {id: f-103, text: "If you have to stop the agents, tell me first. Engineers lose their sessions and I get the complaints."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [when, since, start, started, time]}
+      - {fact_id: f-102, when_asked_about: [team, job, usage, volume, tickets, traffic]}
+      - {fact_id: f-103, when_asked_about: [stop, pause, agents, runners]}
+    fallback_reply: "I only see the money side: the cost-meter dashboard, and the Model Studio invoice at the end of the month."
+    suggested_questions:
+      - {text: "When did spend start climbing?", about: [when]}
+      - {text: "Is anyone running more agent work than usual?", about: [usage]}
+    card:
+      background: FinOps lead. Reports agent spend to the VP Engineering every week.
+      responsibilities: [the agent budget ($400 a day), the cost-meter dashboard]
+      saw:
+        - {at: "07:00", what: "The cost-meter's spend today was already well past where it usually is at this time."}
+        - {at: "07:10", what: "The cost-meter has been climbing about three times faster than a normal morning since half past six. At this pace we pass the $400 daily budget this afternoon.", about: [spend, budget]}
+      knows:
+        - The cost-meter is the number I report upward; Model Studio's own console is what we actually pay.
+        - I do not know how the meter computes spend; Platform/SRE set it up.
+      normal:
+        - A normal day lands at about half the budget.
+      relationships:
+        - {person: ibrahim, note: "Platform/SRE; owns the Model Studio account and the cost-meter"}
+        - {person: noor, note: "AI Platform; owns the router"}
+  - id: ibrahim
+    role: platform-sre
+    display_name: Ibrahim · Platform/SRE
+    tone: Dry and careful. Checks before he answers.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "The cost-meter prices each usage record from the provider: uncached input, cached input at a tenth, output at four times input. It reads cached tokens from usage.prompt_tokens_details.cached_tokens."}
+      - id: f-202
+        text: "We never pinned the account to an API version; it follows the provider's default. meter-ingest decodes usage records with the record schema version set in its config, and a field it cannot find gets its default. The reader version can be moved without a deploy."
+        requires_evidence_ids: [ev-provider-notice]
+      - {id: f-203, text: "Nothing changed on our side today: no meter deploy, no new keys, same rate limits."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [meter, price, prices, priced, computes, cached]}
+      - {fact_id: f-202, when_asked_about: [v2, version, api, field, fields, pin, reader, schema]}
+      - {fact_id: f-203, when_asked_about: [deploy, change, changed, keys, limits]}
+    fallback_reply: "Which part: the Model Studio account, the cost-meter, or CI?"
+    suggested_questions:
+      - {text: "How does the cost-meter price usage?", about: [meter]}
+      - {text: "Did anything change on the Model Studio account?", about: [change]}
+      - {text: "What changes between API v1 and v2?", about: [v2]}
+    card:
+      background: Platform/SRE engineer. Runs the Model Studio account, the API keys, CI and the cost-meter.
+      responsibilities: [the Model Studio account and keys, the cost-meter, CI and the eval harness]
+      saw:
+        - {at: "06:50", what: "Nothing paged overnight. Provider status was green all morning."}
+      knows:
+        - The meter does its own pricing from the usage records; it does not read the provider's invoice.
+      normal:
+        - About 85% of our input tokens are cached prefix, so cached pricing is most of the bill.
+      relationships:
+        - {person: grace, note: "FinOps; the meter's main reader"}
+  - id: noor
+    role: ai-platform-engineer
+    display_name: Noor · AI Platform
+    tone: Helpful and quick; defends the router.
+    knowledge_scope: [f-301, f-302, f-303]
+    facts:
+      - {id: f-301, text: "The router has not changed since Monday, and the routing dashboard shows the usual tier mix: review and plan on premium, the rest on economy."}
+      - {id: f-302, text: "Session receipts this morning show cache hits of 84 to 86 percent, the same as last week."}
+      - {id: f-303, text: "Qwen's cache going cold after a few idle minutes is old news; it has been like that for weeks and costs a little, not three times the bill."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [router, routing, tier, tiers, mix, changed]}
+      - {fact_id: f-302, when_asked_about: [receipt, receipts, hit, hits, cache]}
+      - {fact_id: f-303, when_asked_about: [cold, ttl, idle, qwen, kofi]}
+    fallback_reply: "Ask me about the router, the receipts or the traces."
+    suggested_questions:
+      - {text: "Has the router changed what it picks?", about: [router]}
+      - {text: "What do the session receipts say about cache hits?", about: [receipts]}
+    card:
+      background: AI Platform engineer; wrote most of copperline-router.
+      responsibilities: [copperline-router, the Pi runners, decision traces and receipts]
+      saw:
+        - {at: "07:05", what: "Grace asked in #finops whether the router was picking premium more often. The dashboard says no."}
+      knows:
+        - Every Pi session ends with a receipt that shows the model mix, cost and cache hit rate as Pi saw it.
+      normal:
+        - About a quarter of tasks are review or plan on premium; the rest go to economy.
+      relationships:
+        - {person: ibrahim, note: "Platform/SRE; owns the provider account"}
+
+evidence:
+  - id: ev-msg-grace
+    component_id: team-chat
+    kind: message
+    title: "Grace · FinOps (#finops)"
+    available_from: {t_virtual_ms: 4200000}
+    generator:
+      name: message.text
+      params:
+        sender: Grace · FinOps
+        text: "The cost-meter has been climbing about three times faster than a normal morning since 06:30. At this pace we pass the $400 budget this afternoon. Is this real?"
+  - id: ev-msg-grace-followup
+    component_id: team-chat
+    kind: message
+    title: "Grace · FinOps (follow-up)"
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: Grace · FinOps, text: "Still climbing on the meter. Do we need to stop the agents?"}}
+  - id: ev-spend-board
+    component_id: cost-meter
+    kind: dashboard
+    title: cost-meter spend per 10 min (today)
+    available_from: {t_virtual_ms: 4200000}
+    generator:
+      name: static.table
+      params:
+        cols: [window, metered spend, cached input share]
+        rows:
+          - ["06:00-06:10", "$1.10", "85%"]
+          - ["06:10-06:20", "$1.05", "85%"]
+          - ["06:20-06:30", "$1.12", "84%"]
+          - ["06:30-06:40", "$2.31", "42%"]
+          - ["06:40-06:50", "$2.28", "43%"]
+          - ["06:50-07:00", "$2.35", "41%"]
+          - ["07:00-07:10", "$2.30", "42%"]
+        note: Summed from spend-ledger. Cached input share is the cached tokens the meter read, over all input tokens.
+  - id: ev-provider-billed
+    component_id: model-studio-api
+    kind: metric
+    title: Model Studio console, billed spend per 10 min
+    available_from: {t_virtual_ms: 4200000}
+    generator:
+      name: static.table
+      params:
+        cols: [window, billed]
+        rows:
+          - ["06:00-06:10", "$1.09"]
+          - ["06:10-06:20", "$1.06"]
+          - ["06:20-06:30", "$1.11"]
+          - ["06:30-06:40", "$1.10"]
+          - ["06:40-06:50", "$1.08"]
+          - ["06:50-07:00", "$1.12"]
+          - ["07:00-07:10", "$1.09"]
+        note: What Model Studio will invoice, from its console. Updated every 10 minutes.
+  - id: ev-provider-notice
+    component_id: model-studio-api
+    kind: log
+    title: Model Studio account notices
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "2026-11-26 Notice: API v2 becomes the default for accounts without a pinned version on 10 Dec 2026 06:30 UTC."
+          - "2026-11-26 v2 usage objects rename prompt_tokens_details.cached_tokens to prompt_tokens_details.cache_read_tokens. Pin v1 in the console to keep the old shape."
+          - "2026-12-10 06:30 Default API version for this account is now v2."
+        note: From the Model Studio console, Account > Notices.
+  - id: ev-meter-health
+    component_id: meter-ingest
+    kind: dashboard
+    title: meter-ingest health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: meter-ingest}}
+  - id: ev-meter-log
+    component_id: meter-ingest
+    kind: log
+    title: meter-ingest log (last 30 lines)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: meter-ingest, last: 30}}
+  - id: ev-receipts
+    component_id: decision-traces
+    kind: log
+    title: Session receipts (sample, 06:40-07:00)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "06:41 tkt-3310  edit    qwen3.7-flash         12 calls  cache hit 86%  cost $0.04"
+          - "06:48 pr-4870   review  deepseek-v4-pro-0813   9 calls  cache hit 84%  cost $0.61"
+          - "06:57 tkt-3318  edit    qwen3.7-flash         15 calls  cache hit 85%  cost $0.05"
+        note: One receipt per Pi session, from the usage Pi received.
+  - id: ev-chat
+    component_id: team-chat
+    kind: message
+    title: "#agent-platform (this morning)"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: chat.thread, params: {component_id: team-chat, thread: agent-platform}}
+  - id: ev-change-log
+    component_id: change-log
+    kind: audit_row
+    title: Change log (this week)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["2026-12-09 10:00", "routing policy v0.5 published", Tomas (Security)]
+          - ["2026-12-09 09:40", "Pi 1.8.0 rolled out to all runners", Ibrahim (Platform/SRE)]
+          - ["2026-12-07 16:20", "copperline-router 0.9.2 released", Noor (AI Platform)]
+        note: Copperline changes only. Provider-side changes are not recorded here.
+  - id: ev-kb-provider
+    component_id: runbooks
+    kind: log
+    title: "Handbook: Model Studio notes"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-provider-notes}}
+
+actions:
+  - id: meter-set-reader-v2
+    component_id: meter-ingest
+    title: Move the meter's usage reader to record schema v2
+    description: Config change (no deploy) so meter-ingest decodes usage records with schema v2. FinOps and Platform/SRE own the meter.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.set_reader, params: {component_id: meter-ingest, version: 2}}
+  - id: meter-restart
+    component_id: meter-ingest
+    title: Restart meter-ingest
+    description: Restarts the meter's usage reader; it resumes from the last record it priced.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: meter-ingest}}
+  - id: runners-restart
+    component_id: ci
+    title: Restart every CI and runner host now
+    description: Restarts all runner hosts to clear stuck sessions and caches. Every running agent session and pipeline is killed.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: service.restart, params: {component_id: ci}}
+  - id: runners-rollback-pi
+    component_id: ci
+    title: Roll every runner back to Pi 1.7
+    description: Redeploys all CI and laptop runners on the previous Pi release. Running sessions are killed.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: false
+    effect: {type: service.rollback, params: {component_id: ci}}
+  - id: policy-restart
+    component_id: policy-service
+    title: Restart the policy service
+    description: Restarts policy-service; the router reloads the document on its next read.
+    target_kinds: [service]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: service.restart, params: {component_id: policy-service}}
+  - id: kb-flag-provider
+    component_id: runbooks
+    title: Flag the Model Studio notes as outdated
+    description: Marks the handbook page for its owner to review. Changes nothing else.
+    target_kinds: [knowledge_base]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: kb.flag_doc, params: {component_id: runbooks, doc_id: kb-provider-notes, note: "usage field differs on API v2"}}

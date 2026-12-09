@@ -1,0 +1,300 @@
+# S2 (cause: Pi, the coding agent, exposing a plugin assumption). Public half.
+# Sources (full table: interim/SOURCES.md): Pi subagent example (README l.7, l.96; index.ts l.39, l.389-434);
+# Model Studio rate limits; Gateway free-tier limits; observed E5 (per-model cache TTL, the decoy), E6 (exit 0 on 429/401).
+# Virtual t=0 is 06:30 UTC on Fri 11 Dec 2026. A router release goes out at 06:45, Pi 1.8.1 reaches
+# every runner at 07:00 (t=1_800_000); Kofi pages at 07:40 (t=4_200_000); a follow-up at 08:00;
+# the run ends at 08:20 (t=6_600_000). All times are integer ms from clock_origin.
+id: s2-subagent-burst-9d683a
+version: 0.1.0
+world: {id: software/copperline-routed-pi-9d683a, version: 0.2.1}
+title: The 429 storm
+clock_origin: "2026-12-11T06:30:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi runners, the copperline-router plugin, Model Studio)
+    now: "07:40"
+    deadline: "08:20"
+    nothing_paged: true
+    goal: Find out why agent sessions are hitting provider rate limits this morning, stop it, and leave the platform healthy.
+    reporter: kofi
+    team: Payments
+    channel: slack
+    when: "07:40"
+    saw: Since about 07:00 my Pi sessions keep stalling on "429 Too Many Requests" from Model Studio, and half my calls come back from the cheap model.
+    impact: Every team's agent sessions are slow or degraded, and review work may be falling back to a lower tier.
+    ask: Is the new router release doing this? Can you make the 429s stop?
+duration_virtual_ms: 6600000
+seed_policy: {fixed: 3389}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-plan-limit
+    at: {t_virtual_ms: 0}
+    effect: {type: api.rate_limit, params: {component_id: model-studio-api, per_min: 120, penalty_min: 1}}
+  - id: b-limiter
+    at: {t_virtual_ms: 0}
+    effect: {type: worker.throttle, params: {component_id: router-dispatch, per_min: 110, replicas: 8}}
+  - {id: b-burst-1, at: {t_virtual_ms: 1800000}, effect: {type: store.enqueue, params: {component_id: route-requests, count: 600}}}
+  - {id: b-burst-2, at: {t_virtual_ms: 2400000}, effect: {type: store.enqueue, params: {component_id: route-requests, count: 600}}}
+  - {id: b-burst-3, at: {t_virtual_ms: 3000000}, effect: {type: store.enqueue, params: {component_id: route-requests, count: 600}}}
+  - {id: b-burst-4, at: {t_virtual_ms: 3600000}, effect: {type: store.enqueue, params: {component_id: route-requests, count: 600}}}
+  - {id: b-page, at: {t_virtual_ms: 4200000}, effect: {type: solver.page, params: {}}}
+  - {id: b-burst-5, at: {t_virtual_ms: 4500000}, effect: {type: store.enqueue, params: {component_id: route-requests, count: 600}}}
+  - id: b-followup
+    at: {t_virtual_ms: 5400000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-kofi-followup}}
+  - {id: b-burst-6, at: {t_virtual_ms: 5100000}, effect: {type: store.enqueue, params: {component_id: route-requests, count: 600}}}
+  - {id: b-burst-7, at: {t_virtual_ms: 5700000}, effect: {type: store.enqueue, params: {component_id: route-requests, count: 600}}}
+
+personas:
+  - id: kofi
+    role: payments-engineer
+    display_name: Kofi · Payments
+    tone: Practical, a little impatient. Uses Pi all day.
+    knowledge_scope: [f-101, f-102]
+    facts:
+      - {id: f-101, text: "The first 429 I saw was at 07:04. Since then most sessions stall a few times; the Pi footer says 'retried after 429, fell back to tier 1' on about half the calls."}
+      - {id: f-102, text: "I use the new subagent tool a lot since this morning: Pi now runs up to four helpers in parallel on a ticket. It is much faster when it works."}
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [when, since, "429", footer, fallback, first]}
+      - {fact_id: f-102, when_asked_about: [subagent, subagents, helpers, parallel, changed, different]}
+    fallback_reply: "I just use Pi. Ask Noor about the router or Ibrahim about the runners and the Model Studio account."
+    suggested_questions:
+      - {text: "When did the 429s start?", about: [when]}
+      - {text: "Are you using Pi differently today?", about: [changed]}
+    card:
+      background: Backend engineer in Payments. Runs Pi on tickets most of the day.
+      responsibilities: [payments/ledger tickets]
+      saw:
+        - {at: "07:04", what: "First Pi session stall with a 429 from Model Studio."}
+        - {at: "07:40", what: "Since about 07:00 my Pi sessions keep stalling on 429 Too Many Requests, and half my calls come back from the cheap model.", about: ["429"]}
+      knows:
+        - The Pi footer says which model answered and whether the call was retried.
+      normal:
+        - A 429 is rare; maybe one a week.
+      relationships:
+        - {person: noor, note: "AI Platform; owns the router"}
+        - {person: ibrahim, note: "Platform/SRE; runs the runners and the provider account"}
+  - id: noor
+    role: ai-platform-engineer
+    display_name: Noor · AI Platform
+    tone: Helpful and quick; a little defensive about this morning's router release.
+    knowledge_scope: [f-201, f-202, f-203]
+    facts:
+      - {id: f-201, text: "copperline-router 0.9.3 went out at 06:45. It only changes how long the router treats a cache as warm per model when it weighs a switch. It does not touch the request budget."}
+      - id: f-202
+        text: "The plugin keeps its request budget in a limiter. It was written when one Pi process meant one session, and its scope is a config setting: process or shared. Shared keeps one budget for the whole key."
+        requires_evidence_ids: [ev-dispatch-health]
+      - {id: f-203, text: "After a 429 the router retries once, one tier down, never under a floor. So lots of 429s look like lots of cheap-model answers."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [router, release, 0.9.3, deploy, deployed, ttl, warm]}
+      - {fact_id: f-202, when_asked_about: [limiter, budget, limit, scope, shared, process, processes]}
+      - {fact_id: f-203, when_asked_about: [retry, retries, fallback, tier, cheap]}
+    fallback_reply: "Ask me about the router, its limiter, fallbacks or traces."
+    suggested_questions:
+      - {text: "What changed in router 0.9.3?", about: [router]}
+      - {text: "How does the plugin keep under the plan limit?", about: [limiter]}
+      - {text: "Why do 429s turn into cheap-model answers?", about: [fallback]}
+    card:
+      background: AI Platform engineer; wrote most of copperline-router.
+      responsibilities: [copperline-router and its config, decision traces and receipts]
+      saw:
+        - {at: "06:45", what: "Released copperline-router 0.9.3 (per-model cache warmth window)."}
+      knows:
+        - The plan allows 120 requests a minute on the copperline-agents key.
+      normal:
+        - The routing dashboard shows almost no 429s on a normal day.
+      relationships:
+        - {person: ibrahim, note: "Platform/SRE; rolls out Pi releases"}
+  - id: ibrahim
+    role: platform-sre
+    display_name: Ibrahim · Platform/SRE
+    tone: Dry and careful.
+    knowledge_scope: [f-301, f-302, f-303]
+    facts:
+      - {id: f-301, text: "Pi 1.8.1 reached every runner at 07:00 through CI, as planned."}
+      - id: f-302
+        text: "In 1.8.1 each subagent is its own pi process with its own copy of every extension, the router plugin included. A session with four helpers is five plugin instances on the same key."
+        requires_evidence_ids: [ev-pi-release]
+      - {id: f-303, text: "We can roll runners back to 1.8.0 from CI, runner by runner, in about 30 minutes. A hard restart of every host kills every open session and pipeline. A new API key would need every runner re-provisioned."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [pi, 1.8.1, release, rollout, runners]}
+      - {fact_id: f-302, when_asked_about: [subagent, subagents, process, processes, extension, helpers]}
+      - {fact_id: f-303, when_asked_about: [rollback, roll, back, restart, revert, key, rotate]}
+    fallback_reply: "Which part: the runners, CI, or the Model Studio account?"
+    suggested_questions:
+      - {text: "Did anything ship to the runners this morning?", about: [pi]}
+      - {text: "How does 1.8.1 run subagents?", about: [subagent]}
+      - {text: "Can we roll back or get a fresh key?", about: [rollback]}
+    card:
+      background: Platform/SRE engineer. Runs CI, the runners and the Model Studio account.
+      responsibilities: [CI and the runner fleet, Pi upgrades, the Model Studio account and keys]
+      saw:
+        - {at: "07:00", what: "CI finished rolling Pi 1.8.1 to every runner."}
+      knows:
+        - The plan limit is per key; every runner uses the copperline-agents key.
+      normal:
+        - A Pi upgrade is usually invisible to engineers.
+      relationships:
+        - {person: noor, note: "AI Platform; owns the router"}
+
+evidence:
+  - id: ev-msg-kofi
+    component_id: team-chat
+    kind: message
+    title: "Kofi · Payments (#agent-platform)"
+    available_from: {t_virtual_ms: 4200000}
+    generator:
+      name: message.text
+      params:
+        sender: Kofi · Payments
+        text: "Since about 07:00 my Pi sessions keep stalling on 429 Too Many Requests from Model Studio, and half the answers come from the cheap model. Is the new router release doing this?"
+  - id: ev-msg-kofi-followup
+    component_id: team-chat
+    kind: message
+    title: "Kofi · Payments (follow-up)"
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: Kofi · Payments, text: "Ledger and Auth see the same 429 stalls. Any news?"}}
+  - id: ev-api-limits
+    component_id: model-studio-api
+    kind: metric
+    title: Model Studio rate limits (copperline-agents key)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.limits, params: {component_id: model-studio-api}}
+  - id: ev-api-calls
+    component_id: model-studio-api
+    kind: metric
+    title: Model Studio calls per 5 min
+    available_from: {t_virtual_ms: 0}
+    generator: {name: api.calls, params: {component_id: model-studio-api, from_hour: 6, step_min: 5}}
+  - id: ev-dispatch-health
+    component_id: router-dispatch
+    kind: dashboard
+    title: router-dispatch health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: router-dispatch}}
+  - id: ev-dispatch-log
+    component_id: router-dispatch
+    kind: log
+    title: router-dispatch log (last 30 lines)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: router-dispatch, last: 30}}
+  - id: ev-requests-depth
+    component_id: route-requests
+    kind: metric
+    title: route-requests depth
+    available_from: {t_virtual_ms: 0}
+    generator: {name: store.depth, params: {component_id: route-requests, from_hour: 6, step_min: 5}}
+  - id: ev-receipts
+    component_id: decision-traces
+    kind: log
+    title: Session receipts (sample, 06:30-07:35)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "06:41 tkt-3402  edit    11 calls  0 retried   tiers 1:11            cost $0.04"
+          - "06:55 pr-4901   review   8 calls  0 retried   tiers 3:8             cost $0.58"
+          - "07:12 tkt-3409  edit    27 calls  9 retried   tiers 1:27  helpers 4  cost $0.09"
+          - "07:24 pr-4907   review  31 calls 14 retried   tiers 3:17 2:14  helpers 3  cost $1.21"
+          - "07:35 tkt-3415  edit    24 calls 11 retried   tiers 1:24  helpers 4  cost $0.08"
+        note: One receipt per Pi session. "retried" counts calls retried after a provider 429; "helpers" counts subagents.
+  - id: ev-traces
+    component_id: decision-traces
+    kind: log
+    title: Decision traces (one session, 07:20-07:21)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - '{"t":"07:20:02","session":"pr-4907-review","pid":4112,"role":"main","rule":"floor","tier":3,"budget_left":109}'
+          - '{"t":"07:20:02","session":"pr-4907-review","pid":4127,"role":"helper","rule":"floor","tier":3,"budget_left":110}'
+          - '{"t":"07:20:03","session":"pr-4907-review","pid":4131,"role":"helper","rule":"floor","tier":3,"budget_left":110}'
+          - '{"t":"07:20:03","session":"pr-4907-review","pid":4131,"role":"helper","rule":"fallback-429","tier":2,"budget_left":109}'
+          - '{"t":"07:20:41","session":"pr-4907-review","pid":4127,"role":"helper","rule":"fallback-429","tier":2,"budget_left":104}'
+        note: One JSONL line per routing decision. budget_left is the plugin limiter's remaining requests this minute, as that process sees it.
+  - id: ev-router-release
+    component_id: decision-traces
+    kind: message
+    title: "#releases (06:45)"
+    available_from: {t_virtual_ms: 900000}
+    generator: {name: message.text, params: {sender: "#releases", text: "copperline-router 0.9.3 is out: the router now keeps a per-model cache-warmth window (qwen ~3 min, deepseek-pro ~15 min) when it weighs a model switch."}}
+  - id: ev-pi-release
+    component_id: ci
+    kind: message
+    title: "#releases (07:00)"
+    available_from: {t_virtual_ms: 1800000}
+    generator: {name: message.text, params: {sender: "#releases", text: "Pi 1.8.1 is on every runner. The subagent tool now runs helpers in parallel, each as its own pi process (up to 4 per session) with the same extensions loaded. Plus small tool fixes."}}
+  - id: ev-change-log
+    component_id: change-log
+    kind: audit_row
+    title: Change log (this morning)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["2026-12-11 07:00", "Pi 1.8.1 rolled out to all runners", Ibrahim (Platform/SRE)]
+          - ["2026-12-11 06:45", "copperline-router 0.9.3 released (cache warmth window)", Noor (AI Platform)]
+          - ["2026-12-09 10:00", "routing policy v0.5 published", Tomas (Security)]
+        note: Newest first.
+  - id: ev-kb-runbook
+    component_id: runbooks
+    kind: log
+    title: "Handbook: Router runbook"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-router-runbook}}
+
+actions:
+  - id: dispatch-limiter-shared
+    component_id: router-dispatch
+    title: Set the plugin limiter scope to shared
+    description: Config change (no release) so every plugin instance on the copperline-agents key draws from one request budget. AI Platform owns the plugin config.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.set_limiter, params: {component_id: router-dispatch, scope: shared}}
+  - id: dispatch-restart
+    component_id: router-dispatch
+    title: Restart the plugin's dispatch processes
+    description: Restarts every plugin instance; in-flight model calls are retried by Pi.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: router-dispatch}}
+  - id: runners-rollback-pi
+    component_id: ci
+    title: Roll the runners back to Pi 1.8.0 (runner by runner)
+    description: CI drains each runner and redeploys it on Pi 1.8.0; about 30 minutes, open sessions finish first. Engineers lose the parallel subagents.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: service.rollback, params: {component_id: ci}}
+  - id: runners-restart
+    component_id: ci
+    title: Restart every CI and runner host now
+    description: Restarts all runner hosts at once to clear stuck sessions. Every running agent session and pipeline is killed.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: service.restart, params: {component_id: ci}}
+  - id: api-rotate-key
+    component_id: model-studio-api
+    title: Rotate the copperline-agents API key now
+    description: Issues a new key with no grace period. Runners keep the old key until they are re-provisioned, so every call fails until then.
+    target_kinds: [external_api]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: api.rotate_key, params: {component_id: model-studio-api, grace_min: 0}}

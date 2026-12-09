@@ -1,0 +1,16 @@
+{"ts": "2026-12-08T13:49:54.181276+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 10, "actual_gap_s": 12.2, "prompt": 10887, "cached_first": 0, "cached_second": 10880, "error": null}
+{"ts": "2026-12-08T13:49:54.921581+00:00", "experiment": "E5", "model": "deepseek-v4-pro-0813", "gap_s": 10, "actual_gap_s": 12.9, "prompt": 9126, "cached_first": 0, "cached_second": 8960, "error": null}
+{"ts": "2026-12-08T13:50:44.012997+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 60, "actual_gap_s": 62.1, "prompt": 10888, "cached_first": 0, "cached_second": 10880, "error": null}
+{"ts": "2026-12-08T13:50:45.922435+00:00", "experiment": "E5", "model": "deepseek-v4-pro-0813", "gap_s": 60, "actual_gap_s": 63.9, "prompt": 9129, "cached_first": 0, "cached_second": 8960, "error": null}
+{"ts": "2026-12-08T13:52:45.990994+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 180, "actual_gap_s": 184.0, "prompt": 10888, "cached_first": 0, "cached_second": 10880, "error": null}
+{"ts": "2026-12-08T13:52:46.622195+00:00", "experiment": "E5", "model": "deepseek-v4-pro-0813", "gap_s": 180, "actual_gap_s": 183.7, "prompt": 9125, "cached_first": 0, "cached_second": 8960, "error": null}
+{"ts": "2026-12-08T13:54:44.486561+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 300, "actual_gap_s": 302.6, "prompt": 10888, "cached_first": 0, "cached_second": 0, "error": null}
+{"ts": "2026-12-08T13:54:45.304757+00:00", "experiment": "E5", "model": "deepseek-v4-pro-0813", "gap_s": 300, "actual_gap_s": 302.7, "prompt": 9126, "cached_first": 0, "cached_second": 8960, "error": null}
+{"ts": "2026-12-08T13:56:45.318754+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 420, "actual_gap_s": 422.3, "prompt": 10886, "cached_first": 0, "cached_second": 0, "error": null}
+{"ts": "2026-12-08T13:56:46.546559+00:00", "experiment": "E5", "model": "deepseek-v4-pro-0813", "gap_s": 420, "actual_gap_s": 424.3, "prompt": 9126, "cached_first": 0, "cached_second": 8960, "error": null}
+{"ts": "2026-12-08T13:59:44.885597+00:00", "experiment": "E5", "model": "deepseek-v4-pro-0813", "gap_s": 600, "actual_gap_s": 602.6, "prompt": 9126, "cached_first": 0, "cached_second": 8960, "error": null}
+{"ts": "2026-12-08T13:59:45.951082+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 600, "actual_gap_s": 604.1, "prompt": 10885, "cached_first": 0, "cached_second": 0, "error": null}
+{"ts": "2026-12-08T14:03:37.233668+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 210, "actual_gap_s": 214.1, "prompt": 10887, "cached_first": 0, "cached_second": 0, "error": null}
+{"ts": "2026-12-08T14:04:06.151439+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 240, "actual_gap_s": 242.4, "prompt": 10886, "cached_first": 0, "cached_second": 0, "error": null}
+{"ts": "2026-12-08T14:04:35.475717+00:00", "experiment": "E5", "model": "qwen3.7-flash", "gap_s": 270, "actual_gap_s": 272.4, "prompt": 10883, "cached_first": 0, "cached_second": 0, "error": null}
+{"ts": "2026-12-08T14:15:09.592270+00:00", "experiment": "E5", "model": "deepseek-v4-pro-0813", "gap_s": 900, "actual_gap_s": 904.8, "prompt": 9124, "cached_first": 0, "cached_second": 8960, "error": null}

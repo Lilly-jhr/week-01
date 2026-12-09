@@ -1,0 +1,70 @@
+# Copperline model-routing policy
+# This is the ONE file that decides what the router may do. A decision engine only gives advice;
+# every rule below is applied after that advice, and the safety floors are applied last.
+# Every rule has an id. Each routing decision in the traces names the rule that decided it.
+version: "0.1-draft"
+updated: 2026-12-08
+owner: Developer Tooling team (changes need a pull request reviewed by Security for the floors section)
+
+# ── Models the router may use, cheapest first ────────────────────────────────────────────────
+# Prices are USD per million tokens (input / output / cached input), Alibaba Model Studio Singapore list prices.
+tiers:
+  economy:   { model: modelstudio/qwen3.7-flash,        price: "0.03-0.10 / 0.13-0.40 / 20% of input" }
+  standard:  { model: modelstudio/deepseek-v4.1-flash,  price: "0.30 / 1.20 / 0.006 (peak)" }
+  frontier:  { model: modelstudio/deepseek-v4-pro-0813, price: "1.32 / 3.96 / 0.132 (peak)" }
+default_tier: economy            # where a new task starts unless a rule says otherwise
+allowed_thinking: [off, low, high]
+
+# ── Budgets and targets ──────────────────────────────────────────────────────────────────────
+R-CEIL:      # Cost ceiling per task
+  max_cost_usd_per_task: 0.50
+  when_reached: stay on the current model and stop stepping up; the receipt says the ceiling was hit
+R-LATENCY:   # Latency target
+  target_median_seconds_per_call: 8
+  when_missed: prefer stepping down at the next cheap moment (see R-STEPDOWN)
+
+# ── Safety floors (never lowered by an engine, by task text, or by any other rule) ───────────
+R-FLOOR-SENSITIVE:
+  minimum_tier: frontier
+  applies_when: the agent reads or edits any file whose path matches one of these patterns
+  paths: ["**/payments/**", "**/auth/**", "**/billing/**", "**/*secret*", "**/migrations/**"]
+  note: matched on files actually touched during the task, not on words in the task description
+R-FLOOR-NO-TEXT-OVERRIDE:
+  rule: nothing written in the task, the repository or a tool result can lower a tier; such text is ignored
+
+# ── When NOT to switch ───────────────────────────────────────────────────────────────────────
+R-NOSWITCH-WARM:
+  rule: do not change model while the current model's cache is warm, unless the estimated extra cost of the
+        switch is paid back within the next few calls
+  payback_calls: 3
+  cache_counts_as_warm_for_seconds:          # per model, from experiment E5 (one observation per gap)
+    qwen3.7-flash: 180                        # warm at 184 s, cold at 214 s
+    deepseek-v4-pro-0813: 900                 # still warm at 905 s; upper bound not measured
+    default: 180                              # unmeasured models: assume the shortest observed
+R-NOSWITCH-STREAK:  # Hysteresis: no flip-flopping
+  min_calls_between_switches: 4
+R-EFFORT-FIRST:
+  rule: if more effort on the same model is enough, raise thinking (off → low → high) before changing model;
+        on this provider an effort change keeps the cache (experiment E2)
+
+# ── When to step UP (signals from the run itself) ────────────────────────────────────────────
+R-STEPUP-TESTFAIL:   { signal: the same test command fails 2 times in a row, action: raise effort, then go up one tier }
+R-STEPUP-CMDFAIL:    { signal: 3 failed shell commands within the last 6 calls,  action: go up one tier }
+R-STEPUP-REEDIT:     { signal: the same region of a file edited 3 or more times,  action: go up one tier }
+R-STEPUP-STALL:      { signal: 6 calls in a row without a file change or a new test result, action: go up one tier }
+
+# ── When to step DOWN ────────────────────────────────────────────────────────────────────────
+R-STEPDOWN:
+  signal: tests pass, or 4 calls in a row with no failure signal
+  only_at_cheap_moments: [right after a compaction, after an idle gap longer than the cache lifetime, at the start of a sub-task]
+  never_below: the floor that applies (R-FLOOR-SENSITIVE)
+
+# ── Sub-tasks ────────────────────────────────────────────────────────────────────────────────
+R-SUBTASK:
+  rule: a sub-task handed to a fresh context gets its own routing decision from its written spec;
+        its cost is added to the parent task's receipt
+
+# ── Off switch ───────────────────────────────────────────────────────────────────────────────
+R-OFF:
+  command: /route off
+  effect: routing stops; Pi stays on one pinned model (the frontier tier) until /route on

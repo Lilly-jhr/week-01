@@ -1,0 +1,2 @@
+{"exp":"E1-warm-switch","model":"qwen3.7-flash","thinking":"off","plan":[{"after":4,"do":"model","to":"modelstudio/deepseek-v4-pro-0813"},{"after":6,"do":"model","to":"modelstudio/qwen3.7-flash"}],"started":"2026-12-08T13:46:59Z","pi_image":"localhost/trp-pi:1.8.0"}
+{"exit_code":0,"finished":"2026-12-08T13:47:26Z","workspace":"/tmp/probe-ws-HBwcdG"}

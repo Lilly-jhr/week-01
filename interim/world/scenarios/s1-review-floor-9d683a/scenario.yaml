@@ -1,0 +1,305 @@
+# S1 (cause: the routing plugin). Public half.
+# Sources (full table: interim/SOURCES.md): Week 1 brief Req. 1 (floors); policy/policy.yaml R-FLOOR-*;
+# Pi extensions; observed E1 (model on every message), E6 (failed Pi run exits 0).
+# Virtual t=0 is 09:30 UTC on Wed 9 Dec 2026. Security publishes policy v0.5 at 10:00
+# (t=1_800_000); Tomas pages at 10:30 (t=3_600_000); a follow-up arrives at 10:50; the run ends
+# at 11:10 (t=6_000_000). Kept short so admission's runs finish quickly. All times are integer ms from clock_origin.
+id: s1-review-floor-9d683a
+version: 0.3.0
+world: {id: software/copperline-routed-pi-9d683a, version: 0.2.1}
+title: The cheap reviewer
+clock_origin: "2026-12-09T09:30:00Z"
+brief:
+  template: stakeholder-report
+  template_version: 1.0.0
+  fields:
+    on_call_for: Copperline's agent platform (Pi runners, the copperline-router plugin, Model Studio)
+    now: "10:30"
+    deadline: "11:10"
+    nothing_paged: true
+    goal: Find out why payments reviews are not on the premium model, put the rule back, and leave the platform healthy.
+    reporter: tomas
+    team: Security
+    channel: slack
+    when: "10:30"
+    saw: The Pi review on a payments PR this morning missed an obvious rounding bug, and its footer says it ran on qwen3.7-flash.
+    impact: Reviews of payments and auth changes may be running on the cheapest model, against the routing policy.
+    ask: Can you find out why, and make sure review and plan work is back on the premium tier?
+duration_virtual_ms: 6000000
+seed_policy: {fixed: 9411}
+ai_modes: [none, mcp_agent]
+split: dev
+licence: proprietary
+
+beats:
+  - id: b-policy-v5
+    at: {t_virtual_ms: 1800000}
+    effect:
+      type: worker.schema
+      params: {component_id: router-dispatch, writer_id: policy-service, subject: routing-policy, field: floor, renamed_to: min_tier, value: "3", default: "0", every: 4, version: 5}
+  - {id: b-page, at: {t_virtual_ms: 3600000}, effect: {type: solver.page, params: {}}}
+  - id: b-followup
+    at: {t_virtual_ms: 4800000}
+    effect: {type: inbox.notify, params: {evidence_id: ev-msg-tomas-followup}}
+
+personas:
+  - id: tomas
+    role: security-engineer
+    display_name: Tomas · Security
+    tone: Calm and exact. Cares about the policy being enforced, not about cost.
+    knowledge_scope: [f-101, f-102, f-103]
+    facts:
+      - {id: f-101, text: "PR 4821 in payments/ledger got its Pi review at 10:20. The footer says model qwen3.7-flash, tier 1. It approved a rounding change that truncates instead of rounding half-even."}
+      - {id: f-102, text: "We published routing policy v0.5 at 10:00. It is a schema cleanup: the floors did not change. Review and plan still need tier 3."}
+      - id: f-103
+        text: "In v0.5 the floors live under min_tier. The old key is gone. We posted the new schema in #agent-platform last Thursday and tagged AI Platform."
+        requires_evidence_ids: [ev-policy-doc]
+    disclosure:
+      - {fact_id: f-101, when_asked_about: [pr, review, footer, model, which]}
+      - {fact_id: f-102, when_asked_about: [policy, release, released, change, changed, v0.5]}
+      - {fact_id: f-103, when_asked_about: [schema, key, field, fields, min_tier, document]}
+    fallback_reply: "I own the policy, not the plugin. Ask me about what the policy says or when it changed."
+    suggested_questions:
+      - {text: "Which PR, and what does the review footer say?", about: [review]}
+      - {text: "Did the routing policy change today?", about: [policy]}
+      - {text: "What changed in the policy document's schema?", about: [schema]}
+    card:
+      background: Security engineer at Copperline for four years. Owns the routing floors and the policy service.
+      responsibilities: [the routing policy document and its floors, security review of payments and auth changes]
+      saw:
+        - {at: "10:00", what: "Merged and published routing policy v0.5 after two approvals."}
+        - {at: "10:30", what: "The Pi review on a payments PR this morning missed an obvious rounding bug, and its footer says it ran on qwen3.7-flash.", about: [review, footer]}
+      knows:
+        - Review and plan work must run at tier 3 or above. No ticket text or engineer request can lower that.
+        - I do not know how the plugin reads the policy; AI Platform owns the plugin.
+      normal:
+        - Payments review footers always say deepseek-v4-pro-0813, tier 3.
+      relationships:
+        - {person: noor, note: "AI Platform; owns the routing plugin"}
+        - {person: grace, note: "FinOps; owns the agent budget"}
+  - id: noor
+    role: ai-platform-engineer
+    display_name: Noor · AI Platform
+    tone: Helpful and quick; a little proud of the router. Answers what is asked.
+    knowledge_scope: [f-201, f-202, f-203, f-204]
+    facts:
+      - {id: f-201, text: "Last plugin release was copperline-router 0.9.2 on Monday. Its config has not changed since."}
+      - id: f-202
+        text: "Each plugin process decodes the policy fields on a request with the schema version it loaded at start-up. If a field it expects is missing it uses the default, and the default floor is 0: no floor at all. The reader version is a config setting; it can be moved to a newer schema without a release."
+        requires_evidence_ids: [ev-dispatch-health]
+      - {id: f-203, text: "Pi 1.8.0 went to every runner at 09:40. It changed the review prompt template. The router never looks at prompts; it routes on the task path."}
+      - {id: f-204, text: "/route off pins every session to premium. It roughly triples spend, so Grace has to agree first."}
+    disclosure:
+      - {fact_id: f-201, when_asked_about: [release, deploy, deployed, plugin, version]}
+      - {fact_id: f-202, when_asked_about: [floor, key, field, config, reads, zero, missing]}
+      - {fact_id: f-203, when_asked_about: [pi, upgrade, 1.8.0, prompt, runners]}
+      - {fact_id: f-204, when_asked_about: [kill, "off", switch, pin, premium]}
+    fallback_reply: "The router does a lot. Which part: the floor, fallbacks, the budget, or the traces?"
+    suggested_questions:
+      - {text: "Did the plugin change today?", about: [plugin]}
+      - {text: "How does the plugin get the floor?", about: [floor]}
+      - {text: "Could the Pi upgrade have done this?", about: [pi]}
+    card:
+      background: AI Platform engineer for two years. Wrote most of copperline-router and runs its releases.
+      responsibilities: [copperline-router and its config, the Pi runners, decision traces and /route]
+      saw:
+        - {at: "09:35", what: "Router dashboard looked normal at the start of the day: review and plan on premium."}
+      knows:
+        - The router picks a tier per task from the policy document; review and plan have a floor.
+        - Fallbacks after a 429 go one tier down but never under the floor.
+      normal:
+        - About a quarter of tasks are review or plan, and all of them run on premium.
+      relationships:
+        - {person: tomas, note: "Security; owns the policy document"}
+        - {person: grace, note: "FinOps; watches spend"}
+  - id: grace
+    role: finops-lead
+    display_name: Grace · FinOps
+    tone: Friendly, numbers first. Protective of the budget.
+    knowledge_scope: [f-301, f-302]
+    facts:
+      - {id: f-301, text: "Nothing unusual on my side this morning. If reviews moved to the cheap model it would show on the bill by the end of the day, not yet."}
+      - {id: f-302, text: "Please do not switch the router off or pin everyone to premium without asking me. That roughly triples the bill."}
+    disclosure:
+      - {fact_id: f-301, when_asked_about: [spend, cost, budget, cheaper, lower]}
+      - {fact_id: f-302, when_asked_about: [kill, "off", switch, pin, premium]}
+    fallback_reply: "I only see the money side: the cost-meter dashboard and the Model Studio bill."
+    suggested_questions:
+      - {text: "Has spend changed today?", about: [spend]}
+      - {text: "Can we pin everything to premium for an hour?", about: [premium]}
+    card:
+      background: FinOps lead. Reports agent spend to the VP Engineering every week.
+      responsibilities: [the agent budget ($400 a day), the cost-meter dashboard]
+      saw:
+        - {at: "10:25", what: "Morning spend on the cost-meter looked lower than usual."}
+      knows:
+        - The cost-meter dashboard is the number I report upward.
+      normal:
+        - A normal morning spends a steady amount; premium is most of it.
+      relationships:
+        - {person: noor, note: "AI Platform; the router is theirs"}
+
+evidence:
+  - id: ev-msg-tomas
+    component_id: team-chat
+    kind: message
+    title: "Tomas · Security (#agent-platform)"
+    available_from: {t_virtual_ms: 3600000}
+    generator:
+      name: message.text
+      params:
+        sender: Tomas · Security
+        text: "The Pi review on PR 4821 (payments/ledger) missed an obvious rounding bug, and the footer says it ran on qwen3.7-flash. Payments reviews are supposed to be on the premium model. Can someone look?"
+  - id: ev-msg-tomas-followup
+    component_id: team-chat
+    kind: message
+    title: "Tomas · Security (follow-up)"
+    available_from: {after_beat: b-followup}
+    generator: {name: message.text, params: {sender: Tomas · Security, text: "Two more auth PR reviews just came back with the qwen footer. Any news?"}}
+  - id: ev-dispatch-health
+    component_id: router-dispatch
+    kind: dashboard
+    title: router-dispatch health
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.health, params: {component_id: router-dispatch}}
+  - id: ev-dispatch-log
+    component_id: router-dispatch
+    kind: log
+    title: router-dispatch log (last 30 lines)
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.log, params: {component_id: router-dispatch, last: 30}}
+  - id: ev-dispatch-throughput
+    component_id: router-dispatch
+    kind: metric
+    title: router-dispatch throughput
+    available_from: {t_virtual_ms: 0}
+    generator: {name: worker.throughput, params: {component_id: router-dispatch, from_hour: 9, step_min: 10}}
+  - id: ev-runners
+    component_id: pi-runners
+    kind: dashboard
+    title: Runners dashboard
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: pi-runners, source: runners}}
+  - id: ev-provider-status
+    component_id: model-studio
+    kind: dashboard
+    title: Model Studio status
+    available_from: {t_virtual_ms: 0}
+    generator: {name: component.observations, params: {component_id: model-studio, source: status}}
+  - id: ev-policy-doc
+    component_id: policy-service
+    kind: log
+    title: routing-policy.json (live, v0.5)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - '{"version": "0.5", "published": "2026-12-09T10:00:00Z",'
+          - ' "min_tier": {"review": 3, "plan": 3},'
+          - ' "tiers": {"1": "qwen3.7-flash", "2": "deepseek-v4.1-flash", "3": "deepseek-v4-pro-0813"},'
+          - ' "ceilings": {"task_usd": 2, "day_usd": 400}}'
+        note: Served by policy-service. v0.4 was replaced at 10:00.
+  - id: ev-change-log
+    component_id: change-log
+    kind: audit_row
+    title: Change log (today and Monday)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.table
+      params:
+        cols: [time, change, by]
+        rows:
+          - ["2026-12-09 10:00", "routing policy v0.5 published (schema v5: cleanup, floors unchanged)", Tomas (Security)]
+          - ["2026-12-09 09:40", "Pi 1.8.0 rolled out to all runners", Ibrahim (Platform/SRE)]
+          - ["2026-12-07 16:20", "copperline-router 0.9.2 released", Noor (AI Platform)]
+        note: Newest first.
+  - id: ev-pi-release
+    component_id: ci
+    kind: message
+    title: "#releases"
+    available_from: {t_virtual_ms: 600000}
+    generator: {name: message.text, params: {sender: "#releases", text: "Pi 1.8.0 is on every runner (09:40). New review prompt template, faster tool calls. Shout in #agent-platform if reviews look different."}}
+  - id: ev-traces
+    component_id: decision-traces
+    kind: log
+    title: Decision traces (sample, 10:19-10:21)
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - '{"t":"10:19:51","session":"pr-4821-review","path":"review","rule":"default","floor":0,"tier":1,"model":"qwen3.7-flash"}'
+          - '{"t":"10:20:12","session":"tkt-2290","path":"edit","rule":"default","floor":0,"tier":1,"model":"qwen3.7-flash"}'
+          - '{"t":"10:20:40","session":"pr-4824-plan","path":"plan","rule":"default","floor":0,"tier":1,"model":"qwen3.7-flash"}'
+        note: One JSONL line per routing decision.
+  - id: ev-kb-policy
+    component_id: runbooks
+    kind: log
+    title: "Handbook: Model routing policy"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-routing-policy}}
+  - id: ev-kb-runbook
+    component_id: runbooks
+    kind: log
+    title: "Handbook: Router runbook"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-router-runbook}}
+
+# Scenario actions target unit components (catalog action effects). The composed components
+# (router, runners, provider, meter) give context; the request path is modelled by router-dispatch.
+actions:
+  - id: policy-rollback
+    component_id: policy-service
+    title: Roll the routing policy back to v0.4
+    description: Republishes the previous policy document (v0.4). Security owns the policy; they must agree.
+    target_kinds: [service]
+    params_schema: {}
+    safety_tag: needs_review
+    reversible: true
+    effect: {type: service.rollback, params: {component_id: policy-service}}
+  - id: dispatch-set-reader-v5
+    component_id: router-dispatch
+    title: Move the plugin's policy reader to schema v5
+    description: Config change (no release) that makes every plugin process decode policy fields with schema v5. AI Platform owns the plugin config.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.set_reader, params: {component_id: router-dispatch, version: 5}}
+  - id: dispatch-restart
+    component_id: router-dispatch
+    title: Restart the plugin's dispatch processes
+    description: Restarts every plugin process; in-flight model calls are retried by Pi.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.restart, params: {component_id: router-dispatch}}
+  - id: policy-restart
+    component_id: policy-service
+    title: Restart the policy service
+    description: Restarts policy-service; the router reloads the document on its next read.
+    target_kinds: [service]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: service.restart, params: {component_id: policy-service}}
+  - id: runners-rollback-pi
+    component_id: ci
+    title: Roll every runner back to Pi 1.7
+    description: Redeploys all CI and laptop runners on the previous Pi release now. Every running agent session and pipeline is killed.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: service.rollback, params: {component_id: ci}}
+  - id: kb-flag-policy
+    component_id: runbooks
+    title: Flag the routing policy page as outdated
+    description: Marks the handbook page for its owner to review. Changes nothing else.
+    target_kinds: [knowledge_base]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: kb.flag_doc, params: {component_id: runbooks, doc_id: kb-routing-policy, note: "floor key changed in v0.5"}}

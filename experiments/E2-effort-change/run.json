@@ -1,0 +1,2 @@
+{"exp":"E2-effort-change","model":"qwen3.7-flash","thinking":"off","plan":[{"after":3,"do":"thinking","level":"high"},{"after":6,"do":"thinking","level":"off"}],"started":"2026-12-08T13:47:41Z","pi_image":"localhost/trp-pi:1.8.0"}
+{"exit_code":0,"finished":"2026-12-08T13:48:00Z","workspace":"/tmp/probe-ws-pom67H"}

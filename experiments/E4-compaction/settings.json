@@ -1,0 +1,1 @@
+{ "compaction": { "enabled": true, "reserveTokens": 997500, "keepRecentTokens": 1000 } }

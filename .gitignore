@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.*
+!.env.example
+# build / deps
+node_modules/
+.venv/
+__pycache__/
+# raw harbor job dirs (curated copies go to runs/)
+jobs/
+runs/tuning/
+# private interview notes
+notes/
+
+# sealed halves of Sim Hours scenarios: never public
+interim/sealed/
+# scenario zips contain sealed halves
+interim/upload/s*.zip
+interim/upload/scenarios-*.zip
+# Sim Hours authoring kits: third-party course tooling, kept local only
+docs/simhours-scenario-author/
+docs/simhours-world-author/
+# upload zips are build output (rebuilt from interim/world + interim/sealed)
+interim/upload/

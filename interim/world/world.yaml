@@ -1,0 +1,337 @@
+# Copperline agent platform: world v2 (Sim Hours, software domain).
+# Copperline is a fictional payments company. 220 engineers run the Pi coding agent on tickets and
+# in CI. A routing plugin (copperline-router) picks a model tier per task from a policy document and
+# sends it to the LLM provider (Alibaba Model Studio, OpenAI-compatible, Singapore). A usage meter
+# turns the provider's usage records into the spend dashboard FinOps reports from.
+#
+# A world holds no fault. Prices are minor units (US cents) per million input tokens, from
+# pi-config/models.json; cache behaviour from experiments/E0-E6 (cited in the handbook notes).
+# Owners: ai-platform (plugin, runners, traces), security (routing floors, policy service),
+# finops (cost meter, budget), platform-sre (provider account, CI).
+id: software/copperline-routed-pi-9d683a
+version: 0.2.1
+domain: software
+title: Copperline agent platform
+components:
+  # ── Composed software components (they carry the behaviour and the fault hooks) ───────────
+  - id: pi-runners
+    use: software/task-runner@1.0.0
+    title: Pi agent runners (CI + laptops)
+    layout: {col: 0, row: 1}
+    props:
+      processes: 8
+      tasks_per_min: 4
+      input_tokens: 40000
+      output_tokens: 800
+      cached_share_bp: 8500
+      floor_share_bp: 2500
+      retry_copies: 0
+  - id: router
+    use: software/model-router@1.0.0
+    title: copperline-router (Pi routing plugin)
+    layout: {col: 1, row: 1}
+    props:
+      economy_model: qwen3.7-flash
+      standard_model: deepseek-v4.1-flash
+      premium_model: deepseek-v4-pro-0813
+      api_key: copperline-agents
+      default_tier: 1
+      floor_paths: [review, plan]
+      floor_tier: 3
+      policy_field: floor
+      plan_rpm: 120
+      processes: 8
+      budget_scope: shared
+      max_fallbacks: 1
+      fallback_respects_floor: true
+  - id: model-studio
+    use: software/llm-provider@1.0.0
+    title: Model Studio (LLM provider, Singapore)
+    layout: {col: 2, row: 1}
+    props:
+      api_version: v1
+      economy_model: qwen3.7-flash
+      standard_model: deepseek-v4.1-flash
+      premium_model: deepseek-v4-pro-0813
+      economy_price: 3
+      standard_price: 30
+      premium_price: 132
+      cached_price_bp: 1000
+      output_price_multiple: 4
+      rpm_per_key: 120
+      tpm_per_key: 5000000
+  - id: cost-meter
+    use: software/usage-meter@1.0.0
+    title: cost-meter (FinOps spend dashboard)
+    layout: {col: 3, row: 1}
+    props:
+      cached_field: cached_tokens
+      cached_price_bp: 1000
+      output_price_multiple: 4
+      daily_budget_minor: 40000
+
+  # ── Units: the surfaces people read (display only; scenarios add their evidence) ─────────
+  - id: policy-service
+    use: builtin/service@1
+    title: policy-service (routing policy document)
+    layout: {col: 1, row: 0}
+    props:
+      team: security
+      label: SERVICE · POLICY
+      stat: policy v0.4 (floor 3 for review, plan)
+      config:
+        - [Document, "routing-policy.json (fields: floor, tiers, ceilings)"]
+        - [Read by, "copperline-router at start-up and every 10 min"]
+        - [Change process, "PR to security/policies, two approvals"]
+      card:
+        purpose: Serves the routing policy document (tier floors per task path, cost ceilings) that the routing plugin reads
+        owner: security
+        quirks:
+          - "The plugin reads one named field of the document for the floor"
+          - "Schema changes ship as a new policy release; the plugin is released separately by ai-platform"
+  - id: decision-traces
+    use: builtin/object_store@1
+    title: decision-traces (router JSONL + receipts)
+    layout: {col: 1, row: 2}
+    props:
+      team: ai-platform
+      label: OBJECT STORE · TRACES
+      stat: 1 JSONL line per routing decision
+      role: plain
+      config:
+        - [Path, "s3://copperline-agent-traces/router/YYYY/MM/DD/*.jsonl"]
+        - [Record, "time, session, task path, rule fired, tier chosen, stay vs switch estimate, reported usage"]
+        - [Receipts, "one per session: model mix, cost, cache hit %, est. cost if pinned to premium"]
+        - [Engineer view, "/route in Pi shows the last 10 decisions in plain words"]
+      card:
+        purpose: Every routing decision the plugin makes, with the rule that fired and the cost estimate next to the usage the provider reported
+        owner: ai-platform
+  - id: ci
+    use: builtin/worker@1
+    title: CI (test runs + eval harness)
+    layout: {col: 0, row: 2}
+    props:
+      team: platform-sre
+      label: WORKER · CI
+      stat: 1,900 pipelines a day
+      config:
+        - [Runs, "unit tests, Pi review jobs on payments/ and auth/ PRs, nightly eval runs"]
+        - [Eval, "Harbor 0.28 on SWE-rebench tasks, Pi 1.8.0 in containers"]
+      card:
+        purpose: Runs tests on every PR and the Pi review job on payments and auth changes; nightly agent evals
+        owner: platform-sre
+        quirks:
+          - "A Pi run that hits a provider error still exits 0; the eval report flags runs with 0 tokens as infrastructure errors"
+  - id: change-log
+    use: builtin/audit_log@1
+    title: change log (releases and config changes)
+    layout: {col: 2, row: 0}
+    props:
+      team: platform-sre
+      label: AUDIT LOG
+      staff: ["Noor (AI Platform)", "Tomas (Security)", "Grace (FinOps)", "Ibrahim (Platform/SRE)"]
+      card:
+        purpose: "Who changed what and when: plugin releases, policy releases, provider account settings"
+        owner: platform-sre
+  - id: team-chat
+    use: builtin/chat@1
+    title: "Slack (#agent-platform, #finops)"
+    layout: {col: 3, row: 0}
+    props:
+      team: ai-platform
+      label: CHAT
+      card:
+        purpose: Where engineers, AI Platform and FinOps talk about the agent platform
+        owner: ai-platform
+      threads:
+        - id: agent-platform
+          title: "#agent-platform"
+          messages:
+            - {at_min: 5, sender: "Noor (AI Platform)", text: "Morning. Router policy v0.4 is live: review and plan tasks floor at tier 3, everything else starts on the economy model."}
+            - {at_min: 40, sender: "Kofi (Payments)", text: "Is it normal that my session got slower after a long test run? First call after the run took ages."}
+            - {at_min: 46, sender: "Noor (AI Platform)", text: "Yes. Qwen's cache goes cold after about 3 minutes idle, so the next call pays the full prompt again. DeepSeek stays warm much longer."}
+        - id: finops
+          title: "#finops"
+          messages:
+            - {at_min: 15, sender: "Grace (FinOps)", text: "Reminder: the agent budget is $400 a day across all teams. The cost-meter dashboard is the number I report upward."}
+  - id: runbooks
+    use: builtin/knowledge_base@1
+    title: Engineering handbook (Notion)
+    layout: {col: 3, row: 2}
+    props:
+      team: ai-platform
+      label: KNOWLEDGE BASE
+      card:
+        purpose: Runbooks, policies and owners for the agent platform
+        owner: ai-platform
+      docs:
+        - id: kb-owners
+          title: Who owns what on the agent platform
+          kind: note
+          owner: AI Platform
+          updated: "2026-12-02"
+          keywords: [owner, owners, oncall, who, team, contact]
+          lines:
+            - "copperline-router (the Pi routing plugin), Pi runners, decision traces, /route: AI Platform (Noor). On-call: #agent-platform."
+            - "Routing floors and the policy service: Security (Tomas)."
+            - "cost-meter, the agent budget ($400/day): FinOps (Grace)."
+            - "Model Studio account, API keys, CI and the eval harness: Platform/SRE (Ibrahim)."
+            - "Engineers in Payments, Ledger, Auth and Web run Pi on tickets; about 220 engineers."
+        - id: kb-routing-policy
+          title: Model routing policy
+          kind: policy
+          owner: Security + AI Platform
+          updated: "2026-12-01"
+          keywords: [policy, floor, tier, review, plan, routing, sensitive]
+          lines:
+            - "Tasks on the review and plan paths (code review of payments/auth changes, change plans) run at tier 3 or above."
+            - "The floor is stored in the policy service document and read by the routing plugin."
+            - "No task text, ticket label or engineer request can lower a floor."
+            - "Owner of the floors: Security. Owner of the plugin: AI Platform."
+        - id: kb-router-runbook
+          title: Router runbook
+          kind: runbook
+          owner: AI Platform
+          updated: "2026-12-03"
+          keywords: [router, runbook, fallback, "429", budget, plugin, kill, traces]
+          lines:
+            - "Dashboards: routing (tiers per 5 min, below-floor count, provider 429s), runners, provider status, cost-meter spend."
+            - "Decision traces: one JSONL line per decision in decision-traces; /route shows the last 10 in plain words."
+            - "A 429 from the provider makes the router retry once, one tier down, never under a floor."
+            - "The plan budget (120 requests a minute) is shared by every runner process on the copperline-agents key."
+            - "Kill switch: /route off pins every session to the premium model. Use it only with Grace's OK: it roughly triples spend."
+        - id: kb-provider-notes
+          title: Model Studio notes (observed)
+          kind: note
+          owner: AI Platform
+          updated: "2026-12-08"
+          keywords: [cache, ttl, cached, provider, switch, compaction, usage, error]
+          lines:
+            - "Implicit prompt cache, reported as usage.prompt_tokens_details.cached_tokens, in 128-token blocks; no write premium (E0)."
+            - "The cache is per model: the first call after a switch is a full miss, about 3x a warm call on DeepSeek (E1)."
+            - "qwen3.7-flash stays warm about 3 minutes idle; deepseek-v4-pro-0813 at least 15 minutes (E5)."
+            - "Pi compaction resets everything after Pi's ~1.3k-token fixed prefix; the summary call's usage is not in message_end (E4)."
+            - "A provider error ends a Pi run with exit code 0 and 0 tokens: count it as an infrastructure error, not a failed task (E6)."
+  # ── Units: the request and usage paths as message flows (the simulation drives these) ─────
+  - id: route-requests
+    use: builtin/queue@1
+    title: route-requests (Pi model calls waiting for the router)
+    layout: {col: 0, row: 3}
+    props:
+      team: ai-platform
+      label: QUEUE · REQUESTS
+      stat: about 90 model calls a minute on a weekday
+      rate_per_min: 90
+      first_id: 100000
+      ports: [{id: out, direction: out}]
+      card:
+        purpose: Every model call a Pi session makes, stamped with its task path and the policy fields the router needs, waiting for the router's dispatch loop
+        owner: ai-platform
+  - id: router-dispatch
+    use: builtin/worker@1
+    title: router-dispatch (plugin request path, one per Pi process)
+    layout: {col: 1, row: 3}
+    props:
+      team: ai-platform
+      label: WORKER · ROUTER
+      stat: 8 processes on the copperline-agents key
+      source: route-requests
+      target: model-studio-api
+      batch_per_min: 300
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      config:
+        - [Reads, "task path and the floor from the policy fields on each request"]
+        - [Budget, "plan limit of 120 requests a minute on the copperline-agents key, shared by every process"]
+        - [Release, "ai-platform ships the plugin; Security ships the policy schema"]
+      card:
+        purpose: The routing plugin's request path inside each Pi process; it decodes the policy fields on a request, picks the tier and calls the provider
+        owner: ai-platform
+        quirks:
+          - "Each Pi process runs its own copy of the plugin; the request budget is meant to be shared through the plugin's limiter"
+  - id: model-studio-api
+    use: builtin/external_api@1
+    title: Model Studio API (copperline-agents key)
+    layout: {col: 2, row: 3}
+    props:
+      team: platform-sre
+      label: EXTERNAL API · LLM
+      stat: plan limit 120 requests a minute per key
+      key_version: 1
+      ports: [{id: in, direction: in}]
+      config:
+        - [Endpoint, "dashscope-intl OpenAI-compatible chat completions, Singapore"]
+        - [Plan, "120 requests a minute per key; over the limit it answers 429"]
+      card:
+        purpose: The provider endpoint the router calls with the copperline-agents key
+        owner: platform-sre
+  - id: usage-events
+    use: builtin/queue@1
+    title: usage-events (provider usage records)
+    layout: {col: 2, row: 4}
+    props:
+      team: finops
+      label: QUEUE · USAGE
+      stat: one record per model call
+      rate_per_min: 90
+      first_id: 500000
+      ports: [{id: out, direction: out}]
+      card:
+        purpose: The provider's usage record for every call (input, cached and output tokens), exported every minute for the cost meter
+        owner: finops
+  - id: usage-exporter
+    use: builtin/service@1
+    title: usage-exporter (Model Studio usage export)
+    layout: {col: 2, row: 5}
+    props:
+      team: platform-sre
+      label: SERVICE · EXPORT
+      stat: pulls usage records every minute
+      config:
+        - [Pulls, "usage records for the copperline-agents key from the Model Studio API, every minute"]
+        - [Writes, "one record per model call to usage-events, in the provider's own shape"]
+      card:
+        purpose: Pulls Model Studio's usage records and writes them unchanged to usage-events for the cost meter
+        owner: platform-sre
+        quirks:
+          - "Passes records through as the provider sends them; it does not rename or convert fields"
+  - id: meter-ingest
+    use: builtin/worker@1
+    title: meter-ingest (cost-meter's usage reader)
+    layout: {col: 3, row: 4}
+    props:
+      team: finops
+      label: WORKER · METER
+      stat: prices each usage record
+      source: usage-events
+      target: spend-ledger
+      batch_per_min: 200
+      ports: [{id: in, direction: in}, {id: out, direction: out}]
+      config:
+        - [Reads, "input, cached and output token fields of each usage record"]
+        - [Prices, "cached input at 10% of the input price, output at 4x"]
+      card:
+        purpose: Reads each provider usage record, prices it and writes the priced line the spend dashboard sums
+        owner: finops
+  - id: spend-ledger
+    use: builtin/queue@1
+    title: spend-ledger (priced usage lines)
+    layout: {col: 3, row: 5}
+    props:
+      team: finops
+      label: QUEUE · SPEND
+      stat: priced lines for the dashboard
+      first_id: 900000
+      ports: [{id: in, direction: in}]
+      card:
+        purpose: Priced usage lines; the cost-meter dashboard and the daily budget alert sum them
+        owner: finops
+connectors:
+  - {id: c-runners-router, from: pi-runners.tasks_out, to: router.tasks_in, kind: query}
+  - {id: c-router-provider, from: router.requests_out, to: model-studio.requests_in, kind: query}
+  - {id: c-provider-router, from: model-studio.responses_out, to: router.responses_in, kind: query}
+  - {id: c-router-runners, from: router.results_out, to: pi-runners.results_in, kind: query}
+  - {id: c-provider-meter, from: model-studio.usage_out, to: cost-meter.usage_in, kind: stream}
+  - {id: c-requests-dispatch, from: route-requests.out, to: router-dispatch.in, kind: stream}
+  - {id: c-dispatch-api, from: router-dispatch.out, to: model-studio-api.in, kind: query}
+  - {id: c-usage-meter, from: usage-events.out, to: meter-ingest.in, kind: stream}
+  - {id: c-meter-ledger, from: meter-ingest.out, to: spend-ledger.in, kind: stream}
