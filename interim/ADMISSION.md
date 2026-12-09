@@ -7,13 +7,15 @@ public repository.
 
 ## Final results (scenario versions submitted)
 
+Project checklist on 9 Dec 2026 at 13:53 UTC: all green, 3 of 3 scenarios admitted, 3 sealed halves complete.
+
 | Scenario | Id | Version | Cause class | Admission | Date (UTC) |
 |---|---|---|---|---|---|
-| S1 The cheap reviewer | `s1-review-floor-9d683a` | 0.3.1 | plugin | _pending_ (queued 12:36) | |
+| S1 The cheap reviewer | `s1-review-floor-9d683a` | 0.3.1 | plugin | **admitted**: all six checks passed (report `01a25aeb-ce45-769d-8aab-fcee8d3b8fea`) | 2026-12-09 13:08 |
 | S2 The 429 storm | `s2-subagent-burst-9d683a` (Sim Hours stores it with the author's username as a prefix) | 0.1.0 | Pi (exposes a plugin assumption) | **admitted**: all six checks passed (report `01a25a97-6b6e-73eb-ac38-486c564ced3b`) | 2026-12-09 11:36 |
-| S3 The budget that burned too fast | `s3-meter-v2-9d683a` | 0.3.1 | provider | _pending_ (queued 12:40) | |
+| S3 The budget that burned too fast | `s3-meter-v2-9d683a` | 0.3.1 | provider | **admitted**: all six checks passed (report `01a25b14-7494-7147-82fb-29630b340dd5`) | 2026-12-09 13:53 |
 
-Each row will hold the six admission checks exactly as the report gives them: schema and lints,
+"Admitted" means all six admission checks passed: schema and lints,
 oracle 5×, no-op (no symptom, no drift), baselines fail, browser equals headless, and no sealed
 string in any tool result.
 
@@ -26,9 +28,9 @@ before the cohort's baseline agent plays the admitted scenarios.
 
 | Scenario | Oracle 5× (tier, root, composite) | No-op (symptom, drift) | baseline-abstain | baseline-blame-latest-write |
 |---|---|---|---|---|
-| S1 | _pending_ | _pending_ | _pending_ | _pending_ |
+| S1 | passed | passed | failed, as required | failed, as required |
 | S2 | passed | passed | failed, as required | failed, as required |
-| S3 | _pending_ | _pending_ | _pending_ | _pending_ |
+| S3 | passed | passed | failed, as required | failed, as required |
 
 ## How each scenario is meant to play (author's walkthrough)
 
