@@ -22,7 +22,7 @@ finding. Aliases we add here are defined in the table at the end.
 | Pi subagents run as separate `pi` processes, several at once | **Pi subagent example** (README and `index.ts`, Pi 1.8.0) | "Each subagent runs in a separate `pi` process" (README line 7); "Parallel … max 8, 4 concurrent" (line 96); `MAX_CONCURRENCY = 4` (`index.ts` line 39). |
 | Each child process loads the same extensions, so each gets its own copy of the router plugin | **Pi subagent example**, `index.ts` lines 389–434; **Pi extensions** (auto-discovery from `~/.pi/agent/extensions`) | The child is spawned as `pi --mode json -p --no-session [--model …]` with no flag that disables extensions, so the auto-discovered extensions load in the child too. |
 | An in-memory request limiter counts only its own process | **Sim Hours failure mode** `rate-limit-per-process`; a design risk in our plugin | State in a Pi extension lives in that process's memory. N processes means N separate budgets. |
-| The provider limits requests per key and answers 429 over the limit | **Model Studio rate limits**; **Gateway free-tier limits** (the same pattern on OpenRouter) | Model Studio publishes per-model RPM/TPM limits per account. Over the limit the API returns HTTP 429. |
+| The provider limits requests per minute across everything that shares the quota, and answers 429 over the limit | **Model Studio rate limits**; **Gateway free-tier limits** (the same pattern on OpenRouter) | "Rate limits are applied at the account level, aggregating usage across RAM users, workspaces, and API keys." Limits are RPM and TPM per model ("Rate limit quotas for different models are independent of each other"). "When a limit is exceeded, the request is rejected and a 429 error is returned", which "usually recovers automatically within one minute". Published values (Singapore): qwen3.7-flash 15,000 RPM; deepseek-v4-pro-0813 1,200,000 TPM at Tier 1 (dynamic mode, no RPM listed). |
 | After a 429 the router retries one tier down (never under a floor) | `policy/policy.yaml`; the world's router runbook | That is our planned design. It explains why a 429 storm shows up as many cheap-model answers. |
 | A failed provider call does not fail the Pi run | **E6** | "Exit code 0 … `stopReason: "error"` … all usage fields 0". |
 | Decoy: the router release that morning changed the cache-warmth window | **E5** | A per-model TTL (qwen3.7-flash about 3 min, deepseek-v4-pro-0813 at least 15 min) changes when the router considers a switch cheap. It does not change how many requests are sent. |
@@ -30,6 +30,10 @@ finding. Aliases we add here are defined in the table at the end.
 
 **Where the world departs from reality:** the world's "Pi 1.8.1" is fictional. In the real Pi 1.8.0
 the parallel subagent tool is an example extension you install, not a default behaviour of a release.
+The world's plan limit (120 requests a minute "per key") is invented and far lower than Model Studio's
+published limits, so the storm happens at a scale a small team reaches. The real limit is wider than one
+key: it is per account and model, summed over every key. All Copperline runners share one key, so the
+mechanism is the same either way: separate processes draw on one quota that none of them can see.
 
 ## S3 · The budget that burned too fast (cause: the provider)
 
@@ -80,5 +84,5 @@ v2 field rename. Each stands in for a mechanism cited above.
 | **Week 1 brief** | `docs/brief/brief.md` (the challenge text) |
 | **Pi subagent example** | `@earendil-works/pi-coding-agent@1.8.0`, `examples/extensions/subagent/README.md` and `index.ts` (read from the installed package on 9 Dec 2026) |
 | **Sim Hours failure mode** | The Sim Hours catalogue's failure modes (`mechanisms`), as listed by the authoring kit's `reference/catalog.json` |
-| **Model Studio rate limits** | Alibaba Cloud Model Studio documentation, "Rate limits", https://www.alibabacloud.com/help/en/model-studio/rate-limit (to be re-opened and quoted before the final) |
+| **Model Studio rate limits** | Alibaba Cloud Model Studio documentation, "Rate limits", https://www.alibabacloud.com/help/en/model-studio/rate-limit (page "Rate limiting", last updated 9 Dec 2026; read and quoted on 9 Dec 2026) |
 | **DeepSeek caching docs** | DeepSeek API documentation, "Context caching", https://api-docs.deepseek.com/guides/kv_cache (field `prompt_cache_hit_tokens`) |

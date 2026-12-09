@@ -5,7 +5,7 @@
 # changes the account's default API version at 06:30 (t=1_800_000); Grace pages at 07:10
 # (t=4_200_000); a follow-up at 07:30; the run ends at 07:50 (t=6_600_000). Kept short for admission.
 id: s3-meter-v2-9d683a
-version: 0.3.0
+version: 0.3.1
 world: {id: software/copperline-routed-pi-9d683a, version: 0.2.1}
 title: The budget that burned too fast
 clock_origin: "2026-12-10T06:00:00Z"

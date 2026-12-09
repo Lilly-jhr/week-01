@@ -5,7 +5,7 @@
 # (t=1_800_000); Tomas pages at 10:30 (t=3_600_000); a follow-up arrives at 10:50; the run ends
 # at 11:10 (t=6_000_000). Kept short so admission's runs finish quickly. All times are integer ms from clock_origin.
 id: s1-review-floor-9d683a
-version: 0.3.0
+version: 0.3.1
 world: {id: software/copperline-routed-pi-9d683a, version: 0.2.1}
 title: The cheap reviewer
 clock_origin: "2026-12-09T09:30:00Z"

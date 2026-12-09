@@ -9,9 +9,9 @@ public repository.
 
 | Scenario | Id | Version | Cause class | Admission | Date (UTC) |
 |---|---|---|---|---|---|
-| S1 The cheap reviewer | `s1-review-floor-9d683a` | 0.3.0 | plugin | _pending_ | |
-| S2 The 429 storm | `s2-subagent-burst-9d683a` (Sim Hours stores it with the author's username as a prefix) | 0.1.0 | Pi (exposes a plugin assumption) | _pending_ | |
-| S3 The budget that burned too fast | `s3-meter-v2-9d683a` | 0.3.0 | provider | _pending_ | |
+| S1 The cheap reviewer | `s1-review-floor-9d683a` | 0.3.1 | plugin | _pending_ (queued 12:36) | |
+| S2 The 429 storm | `s2-subagent-burst-9d683a` (Sim Hours stores it with the author's username as a prefix) | 0.1.0 | Pi (exposes a plugin assumption) | **admitted**: all six checks passed (report `01a25a97-6b6e-73eb-ac38-486c564ced3b`) | 2026-12-09 11:36 |
+| S3 The budget that burned too fast | `s3-meter-v2-9d683a` | 0.3.1 | provider | _pending_ (queued 12:40) | |
 
 Each row will hold the six admission checks exactly as the report gives them: schema and lints,
 oracle 5×, no-op (no symptom, no drift), baselines fail, browser equals headless, and no sealed
@@ -27,7 +27,7 @@ before the cohort's baseline agent plays the admitted scenarios.
 | Scenario | Oracle 5× (tier, root, composite) | No-op (symptom, drift) | baseline-abstain | baseline-blame-latest-write |
 |---|---|---|---|---|
 | S1 | _pending_ | _pending_ | _pending_ | _pending_ |
-| S2 | _pending_ | _pending_ | _pending_ | _pending_ |
+| S2 | passed | passed | failed, as required | failed, as required |
 | S3 | _pending_ | _pending_ | _pending_ | _pending_ |
 
 ## How each scenario is meant to play (author's walkthrough)
@@ -87,9 +87,12 @@ before the cohort's baseline agent plays the admitted scenarios.
 | 2026-12-09 | scenarios 0.2.0 | S2: HTTP 504 during admission | Shortened every timeline to about 100–110 virtual minutes. |
 | 2026-12-09 | S1 0.2.0 | Admission failed: `no_symptom_checks` (oracle and no-op), `sealed_string_in_tool_result` | Fix checks are required, and no catalog check reads a composed component. World 0.2.1 adds a request path (route-requests → router-dispatch → model-studio-api) and a usage path (usage-events, written by usage-exporter → meter-ingest → spend-ledger) as unit components. Each root cause now sits on a unit worker with a driven failure mode and catalog fix checks. Sealed halves no longer name composed fault hooks, which the view lists. |
 | 2026-12-09 | S3 0.3.0 | Did not compile: `ref_kind` on `writer_id` | The schema writer must be a service. Added the `usage-exporter` service to world 0.2.1. |
+| 2026-12-09 12:23 | S1 0.3.0 | Admission failed: `oracle_5x` `symptom_not_observed` ("the fix checks already pass when the solver is paged") | The schema change and the fault fired on the same virtual tick (10:00). The fault pins the reader to the version *before* the rename, so it has to land after the rename exists. It now fires one minute later (10:01). The second fix check (`fields_read_correctly`) was dropped: it counts misreads from a fixed minute of the run, so misreads before the fix would fail it even after a correct fix. `reader_schema_current` alone tests the fix. Re-checked as 0.3.1. |
+| 2026-12-09 12:40 | S3 0.3.0 | Replaced before its check ran | S3 uses the same failure mode with the same timing, so the same change was made before its queued check ran. Re-checked as 0.3.1. |
 | 2026-12-09 | S2 | Re-cut | A cold prompt cache cannot be expressed with any unit failure mode, so the old `s2-cold-prefix-9d683a` (Pi prompt prefix change) was dropped. It was replaced by `s2-subagent-burst-9d683a`. The cache behaviour it rested on is still cited in SOURCES.md and lives in the world's handbook notes. |
 
 ## Known limits of these scenarios
 - **The composed components are context only.** `router`, `pi-runners`, `model-studio` and `cost-meter` give the world its shape, but no scenario plants a fault on them. On this engine a scenario cannot act on a composed component or check it, so every root cause sits on a unit worker that stands for that part of the system.
 - **The timelines are compressed** to about 110 virtual minutes, so admission's runs finish.
+- **The retired `s2-cold-prefix-9d683a` ("Zero percent warm") still shows in the Sim Hours project** as "re-check needed". It is not part of this submission. Its files are not in `interim/world/`.
 - **The fix is a single config action** in each scenario (`worker.set_reader` or `worker.set_limiter`). Containment is not graded separately (`contained` weight 0), because no catalog check tells contained apart from fixed for these failure modes.
