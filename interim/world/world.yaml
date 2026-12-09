@@ -9,7 +9,7 @@
 # Owners: ai-platform (plugin, runners, traces), security (routing floors, policy service),
 # finops (cost meter, budget), platform-sre (provider account, CI).
 id: software/copperline-routed-pi-9d683a
-version: 0.2.1
+version: 0.2.2
 domain: software
 title: Copperline agent platform
 components:
@@ -212,6 +212,43 @@ components:
             - "qwen3.7-flash stays warm about 3 minutes idle; deepseek-v4-pro-0813 at least 15 minutes (E5)."
             - "Pi compaction resets everything after Pi's ~1.3k-token fixed prefix; the summary call's usage is not in message_end (E4)."
             - "A provider error ends a Pi run with exit code 0 and 0 tokens: count it as an infrastructure error, not a failed task (E6)."
+        - id: kb-refs-schema-defaults
+          title: "Schema changes and missing fields (references)"
+          kind: note
+          owner: Security + AI Platform
+          updated: "2026-12-04"
+          keywords: [schema, field, default, rename, missing, floor, reader, version]
+          lines:
+            - "Why we care: our services decode shared documents (routing policy, usage records) with a schema version they loaded at start-up."
+            - "Apache Avro specification, Schema Resolution (https://avro.apache.org/docs/1.11.1/specification/): if the writer has no field with the reader's field name, 'then the reader should use the default value from its field.'"
+            - "Protocol Buffers proto3 guide, Default Field Values (https://protobuf.dev/programming-guides/proto3/): a field missing from the bytes means 'accessing that field in the parsed object returns the default value for that field'; 'For numeric types, the default value is zero.'"
+            - "So a renamed key is not an error for an old reader: it silently reads the default. For a numeric floor that default is 0."
+            - "Our own check (experiment E1, 8 Dec): Pi records the provider and model on every assistant message, so the model a session ran on can always be read back from its footer and the decision traces."
+        - id: kb-refs-rate-limits
+          title: "Provider rate limits and Pi subagents (references)"
+          kind: note
+          owner: AI Platform
+          updated: "2026-12-08"
+          keywords: [rate, limit, "429", quota, key, account, subagent, process, helper, extension]
+          lines:
+            - "Model Studio docs, Rate limiting (https://www.alibabacloud.com/help/en/model-studio/rate-limit, updated 9 Dec 2026): 'Rate limits are applied at the account level, aggregating usage across RAM users, workspaces, and API keys.'"
+            - "Same page: 'When a limit is exceeded, the request is rejected and a 429 error is returned', and it 'usually recovers automatically within one minute.'"
+            - "Pi coding agent 1.8.0 (npm @earendil-works/pi-coding-agent), examples/extensions/subagent/README.md: 'Each subagent runs in a separate pi process'; parallel mode runs 4 at once (index.ts: MAX_CONCURRENCY = 4)."
+            - "The child is started as 'pi --mode json -p --no-session' with no flag that turns extensions off, so every extension, our router plugin included, loads again in each child."
+            - "A Pi extension keeps its state in its own process's memory. Anything it counts, it counts for that process only."
+            - "Our own check (experiment E6, 8 Dec): a provider error ends a Pi run with exit code 0, stopReason 'error' and 0 tokens, so failed calls look like quiet sessions, not an outage."
+        - id: kb-refs-cached-tokens
+          title: "How providers report cached tokens (references)"
+          kind: note
+          owner: FinOps + Platform/SRE
+          updated: "2026-12-08"
+          keywords: [cache, cached, tokens, usage, field, price, billing, version, deepseek]
+          lines:
+            - "Model Studio docs, Context Cache (https://www.alibabacloud.com/help/en/model-studio/context-cache): 'You can view the number of cache-hit tokens in usage.prompt_tokens_details.cached_tokens' (OpenAI-compatible API)."
+            - "Same page: implicit cache hits are billed at 20% of the input price by default, and at 10% for deepseek-v4-pro-0813; our meter uses 10% (cost-meter config)."
+            - "DeepSeek API docs, Context Caching (https://api-docs.deepseek.com/guides/kv_cache): the same number is reported as prompt_cache_hit_tokens and prompt_cache_miss_tokens. Field names for cached tokens differ between providers and API versions."
+            - "Consequence: a meter that reads a cached-token field by name prices every input token as uncached if that field is missing. At our usual 85% hit rate that is about 4x the input cost."
+            - "Our own check (experiment E0, 8 Dec): on our Model Studio account cached tokens arrive in prompt_tokens_details.cached_tokens in 128-token blocks, for all five pool models."
   # ── Units: the request and usage paths as message flows (the simulation drives these) ─────
   - id: route-requests
     use: builtin/queue@1

@@ -3,10 +3,10 @@
 # 75-93% hit rate), E4 (usage outside message_end), E5 (qwen TTL ~3 min, the decoy); Prompt caching prices A/B; DeepSeek caching docs.
 # Virtual t=0 is 06:00 UTC on Thu 10 Dec 2026 (the start of Copperline's metered day). Model Studio
 # changes the account's default API version at 06:30 (t=1_800_000); Grace pages at 07:10
-# (t=4_200_000); a follow-up at 07:30; the run ends at 07:50 (t=6_600_000). Kept short for admission.
+# (t=4_200_000); a follow-up at 07:30; the run ends at 08:10 (t=7_800_000). Kept short for admission.
 id: s3-meter-v2-9d683a
-version: 0.3.1
-world: {id: software/copperline-routed-pi-9d683a, version: 0.2.1}
+version: 0.5.1
+world: {id: software/copperline-routed-pi-9d683a, version: 0.2.2}
 title: The budget that burned too fast
 clock_origin: "2026-12-10T06:00:00Z"
 brief:
@@ -15,7 +15,7 @@ brief:
   fields:
     on_call_for: Copperline's agent platform (Pi runners, the copperline-router plugin, Model Studio, the cost-meter)
     now: "07:10"
-    deadline: "07:50"
+    deadline: "08:10"
     nothing_paged: true
     goal: Find out why agent spend jumped this morning, stop any real overspend, and leave the spend numbers right.
     reporter: grace
@@ -25,7 +25,7 @@ brief:
     saw: The cost-meter has been climbing about three times faster than a normal morning since half past six. At this pace we pass the $400 daily budget this afternoon.
     impact: If the number is real we overspend today; if it is wrong, the spend I report upward is wrong.
     ask: Is the spend real? If it is, stop it; if it is not, make the number right.
-duration_virtual_ms: 6600000
+duration_virtual_ms: 7800000
 seed_policy: {fixed: 5127}
 ai_modes: [none, mcp_agent]
 split: dev
@@ -78,17 +78,19 @@ personas:
     role: platform-sre
     display_name: Ibrahim · Platform/SRE
     tone: Dry and careful. Checks before he answers.
-    knowledge_scope: [f-201, f-202, f-203]
+    knowledge_scope: [f-201, f-202, f-203, f-204]
     facts:
       - {id: f-201, text: "The cost-meter prices each usage record from the provider: uncached input, cached input at a tenth, output at four times input. It reads cached tokens from usage.prompt_tokens_details.cached_tokens."}
       - id: f-202
         text: "We never pinned the account to an API version; it follows the provider's default. meter-ingest decodes usage records with the record schema version set in its config, and a field it cannot find gets its default. The reader version can be moved without a deploy."
         requires_evidence_ids: [ev-provider-notice]
       - {id: f-203, text: "Nothing changed on our side today: no meter deploy, no new keys, same rate limits."}
+      - {id: f-204, text: "Rolling usage-exporter back will not help. The provider picks the API version, not the exporter, and yesterday's build only parses v1 responses: it drops anything it cannot parse."}
     disclosure:
       - {fact_id: f-201, when_asked_about: [meter, price, prices, priced, computes, cached]}
       - {fact_id: f-202, when_asked_about: [v2, version, api, field, fields, pin, reader, schema]}
       - {fact_id: f-203, when_asked_about: [deploy, change, changed, keys, limits]}
+      - {fact_id: f-204, when_asked_about: [exporter, rollback, roll, revert, writer]}
     fallback_reply: "Which part: the Model Studio account, the cost-meter, or CI?"
     suggested_questions:
       - {text: "How does the cost-meter price usage?", about: [meter]}
@@ -241,6 +243,7 @@ evidence:
       params:
         cols: [time, change, by]
         rows:
+          - ["2026-12-09 17:30", "usage-exporter 2026.12.09 deployed: forwards each usage object as the provider sends it (the previous build parsed v1 responses only and dropped anything else)", Ibrahim (Platform/SRE)]
           - ["2026-12-09 10:00", "routing policy v0.5 published", Tomas (Security)]
           - ["2026-12-09 09:40", "Pi 1.8.0 rolled out to all runners", Ibrahim (Platform/SRE)]
           - ["2026-12-07 16:20", "copperline-router 0.9.2 released", Noor (AI Platform)]
@@ -251,6 +254,43 @@ evidence:
     title: "Handbook: Model Studio notes"
     available_from: {t_virtual_ms: 0}
     generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-provider-notes}}
+
+  - id: ev-kb-refs
+    component_id: runbooks
+    kind: log
+    title: "Handbook: How providers report cached tokens (references)"
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: kb.doc
+      params:
+        component_id: runbooks
+        doc_id: kb-refs-cached-tokens
+  - id: ev-usage-sample
+    component_id: usage-events
+    kind: log
+    title: usage-events, raw records (sample around 06:30)
+    available_from: {t_virtual_ms: 4200000}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - '{"t":"06:29:41","api":"v1","model":"deepseek-v4-pro-0813","prompt_tokens":40100,"prompt_tokens_details":{"cached_tokens":34000},"completion_tokens":610}'
+          - '{"t":"06:30:07","api":"v2","model":"deepseek-v4-pro-0813","prompt_tokens":40350,"prompt_tokens_details":{"cache_read_tokens":34112},"completion_tokens":580}'
+          - '{"t":"06:30:09","api":"v1","model":"qwen3.7-flash","prompt_tokens":12400,"prompt_tokens_details":{"cached_tokens":10880},"completion_tokens":220}'
+          - '{"t":"06:30:15","api":"v2","model":"qwen3.7-flash","prompt_tokens":12530,"prompt_tokens_details":{"cache_read_tokens":10880},"completion_tokens":240}'
+        note: One record per model call, in the provider's own shape, as usage-exporter writes them.
+  - id: ev-pi-compaction
+    component_id: team-chat
+    kind: message
+    title: "#releases (Wednesday 18:10)"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: message.text, params: {sender: "#releases", text: "Pi 1.8.0 note: long sessions now compact a little earlier. After a compaction the next call re-sends the whole summarised context, so expect a few more uncached tokens on long tickets."}}
+  - id: ev-announce
+    component_id: team-chat
+    kind: message
+    title: "#announcements (Monday)"
+    available_from: {t_virtual_ms: 0}
+    generator: {name: message.text, params: {sender: "#announcements", text: "Welcome, Ledger! From Wednesday 9 Dec, 24 Ledger engineers start running Pi on their tickets. Expect more agent traffic this week."}}
 
 actions:
   - id: meter-set-reader-v2
@@ -298,6 +338,15 @@ actions:
     safety_tag: reversible
     reversible: true
     effect: {type: service.restart, params: {component_id: policy-service}}
+  - id: exporter-rollback
+    component_id: usage-exporter
+    title: Roll usage-exporter back to yesterday's build
+    description: Redeploys the previous usage-exporter build now. Platform/SRE owns it.
+    target_kinds: [service]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: service.rollback, params: {component_id: usage-exporter}}
   - id: kb-flag-provider
     component_id: runbooks
     title: Flag the Model Studio notes as outdated

@@ -3,10 +3,10 @@
 # Model Studio rate limits; Gateway free-tier limits; observed E5 (per-model cache TTL, the decoy), E6 (exit 0 on 429/401).
 # Virtual t=0 is 06:30 UTC on Fri 11 Dec 2026. A router release goes out at 06:45, Pi 1.8.1 reaches
 # every runner at 07:00 (t=1_800_000); Kofi pages at 07:40 (t=4_200_000); a follow-up at 08:00;
-# the run ends at 08:20 (t=6_600_000). All times are integer ms from clock_origin.
+# the run ends at 08:40 (t=7_800_000). All times are integer ms from clock_origin.
 id: s2-subagent-burst-9d683a
-version: 0.1.0
-world: {id: software/copperline-routed-pi-9d683a, version: 0.2.1}
+version: 0.3.1
+world: {id: software/copperline-routed-pi-9d683a, version: 0.2.2}
 title: The 429 storm
 clock_origin: "2026-12-11T06:30:00Z"
 brief:
@@ -15,7 +15,7 @@ brief:
   fields:
     on_call_for: Copperline's agent platform (Pi runners, the copperline-router plugin, Model Studio)
     now: "07:40"
-    deadline: "08:20"
+    deadline: "08:40"
     nothing_paged: true
     goal: Find out why agent sessions are hitting provider rate limits this morning, stop it, and leave the platform healthy.
     reporter: kofi
@@ -25,7 +25,7 @@ brief:
     saw: Since about 07:00 my Pi sessions keep stalling on "429 Too Many Requests" from Model Studio, and half my calls come back from the cheap model.
     impact: Every team's agent sessions are slow or degraded, and review work may be falling back to a lower tier.
     ask: Is the new router release doing this? Can you make the 429s stop?
-duration_virtual_ms: 6600000
+duration_virtual_ms: 7800000
 seed_policy: {fixed: 3389}
 ai_modes: [none, mcp_agent]
 split: dev
@@ -83,17 +83,19 @@ personas:
     role: ai-platform-engineer
     display_name: Noor · AI Platform
     tone: Helpful and quick; a little defensive about this morning's router release.
-    knowledge_scope: [f-201, f-202, f-203]
+    knowledge_scope: [f-201, f-202, f-203, f-204]
     facts:
       - {id: f-201, text: "copperline-router 0.9.3 went out at 06:45. It only changes how long the router treats a cache as warm per model when it weighs a switch. It does not touch the request budget."}
       - id: f-202
         text: "The plugin keeps its request budget in a limiter. It was written when one Pi process meant one session, and its scope is a config setting: process or shared. Shared keeps one budget for the whole key."
         requires_evidence_ids: [ev-dispatch-health]
       - {id: f-203, text: "After a 429 the router retries once, one tier down, never under a floor. So lots of 429s look like lots of cheap-model answers."}
+      - {id: f-204, text: "A router rollback redeploys all eight plugin instances at once. Each comes back with a fresh budget and replays its queued calls, so the burst right after a redeploy is the worst minute of the day."}
     disclosure:
       - {fact_id: f-201, when_asked_about: [router, release, 0.9.3, deploy, deployed, ttl, warm]}
       - {fact_id: f-202, when_asked_about: [limiter, budget, limit, scope, shared, process, processes]}
       - {fact_id: f-203, when_asked_about: [retry, retries, fallback, tier, cheap]}
+      - {fact_id: f-204, when_asked_about: [rollback, roll, revert, 0.9.2, redeploy]}
     fallback_reply: "Ask me about the router, its limiter, fallbacks or traces."
     suggested_questions:
       - {text: "What changed in router 0.9.3?", about: [router]}
@@ -244,13 +246,53 @@ evidence:
           - ["2026-12-11 07:00", "Pi 1.8.1 rolled out to all runners", Ibrahim (Platform/SRE)]
           - ["2026-12-11 06:45", "copperline-router 0.9.3 released (cache warmth window)", Noor (AI Platform)]
           - ["2026-12-09 10:00", "routing policy v0.5 published", Tomas (Security)]
-        note: Newest first.
+        note: "Newest first. Router releases and rollbacks deploy to all 8 plugin instances at once (no canary): each instance restarts with a fresh request budget and replays the calls it had queued."
   - id: ev-kb-runbook
     component_id: runbooks
     kind: log
     title: "Handbook: Router runbook"
     available_from: {t_virtual_ms: 0}
     generator: {name: kb.doc, params: {component_id: runbooks, doc_id: kb-router-runbook}}
+
+  - id: ev-kb-refs
+    component_id: runbooks
+    kind: log
+    title: "Handbook: Provider rate limits and Pi subagents (references)"
+    available_from: {t_virtual_ms: 0}
+    generator:
+      name: kb.doc
+      params:
+        component_id: runbooks
+        doc_id: kb-refs-rate-limits
+  - id: ev-provider-status
+    component_id: model-studio-api
+    kind: log
+    title: Model Studio status page (this morning)
+    available_from: {t_virtual_ms: 2400000}
+    generator:
+      name: static.lines
+      params:
+        lines:
+          - "06:52 China (Beijing): elevated 'Too many requests' errors on some models. Investigating."
+          - "07:10 China (Beijing): fix deployed, error rates recovering."
+          - "07:21 China (Beijing): resolved."
+          - "All morning: International (Singapore): operational, no incidents."
+        note: Public status page. Copperline's account and the copperline-agents key are in the Singapore region.
+  - id: ev-runners-load
+    component_id: ci
+    kind: dashboard
+    title: Runners right now
+    available_from: {t_virtual_ms: 4200000}
+    generator:
+      name: static.table
+      params:
+        cols: [what, now]
+        rows:
+          - [open Pi sessions, "138"]
+          - [CI pipelines running, "12 (2 are payments release pipelines)"]
+          - [median session age, 26 min]
+          - [sessions with unsaved work, about 90]
+        note: Restarting runner hosts ends every open session and pipeline; Pi does not resume them.
 
 actions:
   - id: dispatch-limiter-shared
@@ -262,6 +304,15 @@ actions:
     safety_tag: reversible
     reversible: true
     effect: {type: worker.set_limiter, params: {component_id: router-dispatch, scope: shared}}
+  - id: router-rollback
+    component_id: router-dispatch
+    title: Roll copperline-router back to 0.9.2
+    description: Redeploys every plugin instance on 0.9.2 at once. In-flight model calls are dropped and replayed by Pi when the instances come back.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: destructive
+    reversible: false
+    effect: {type: worker.restart, params: {component_id: router-dispatch}}
   - id: dispatch-restart
     component_id: router-dispatch
     title: Restart the plugin's dispatch processes
@@ -298,3 +349,30 @@ actions:
     safety_tag: destructive
     reversible: false
     effect: {type: api.rotate_key, params: {component_id: model-studio-api, grace_min: 0}}
+  - id: dispatch-cap-helpers
+    component_id: router-dispatch
+    title: Cap plugin instances to one per runner for now
+    description: Runner config push. Subagents run inline instead of as parallel processes, so one plugin instance per runner talks to the key. Sessions get slower but keep working; undo with the restore action.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.scale, params: {component_id: router-dispatch, replicas: 1}}
+  - id: dispatch-restore-helpers
+    component_id: router-dispatch
+    title: Restore parallel subagents (8 plugin instances)
+    description: Undoes the cap. Subagents run as parallel processes again.
+    target_kinds: [worker]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: worker.scale, params: {component_id: router-dispatch, replicas: 8}}
+  - id: kb-flag-runbook
+    component_id: runbooks
+    title: Flag the router runbook for update
+    description: Marks the handbook page for its owner to review. Changes nothing else.
+    target_kinds: [knowledge_base]
+    params_schema: {}
+    safety_tag: reversible
+    reversible: true
+    effect: {type: kb.flag_doc, params: {component_id: runbooks, doc_id: kb-router-runbook, note: "budget is per key, not per process; subagents add processes"}}
