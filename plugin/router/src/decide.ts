@@ -78,8 +78,12 @@ export function decide(inp: DecideInput): Decision {
     }
   }
 
-  // 2. Engine advice, if confident enough.
-  if (advice.confidence >= p.min_confidence) {
+  // 2. Engine advice, if confident enough. One change per decision: if R-EFFORT-FIRST already
+  //    raised thinking, the engine cannot also switch the model on this call.
+  const effortOnly = rule === "R-EFFORT-FIRST";
+  if (effortOnly) {
+    // keep the effort change; the model question is asked again at the next decision
+  } else if (advice.confidence >= p.min_confidence) {
     if (advice.tier > want) {
       want = advice.tier;
       if (!fired) { rule = "ENGINE"; reason = `${advice.engine} advises ${name(want)} (${advice.rationale})`; }
@@ -88,7 +92,7 @@ export function decide(inp: DecideInput): Decision {
       rule = "R-STEPDOWN";
       reason = `${advice.engine} advises stepping down (${advice.rationale})`;
     }
-  } else if (advice.tier !== cur && !fired) {
+  } else if (advice.tier !== cur && !fired && !effortOnly) {
     blocked = "R-ENGINE-CONFIDENCE";
     reason = `stay on ${name(cur)}: ${advice.engine} confidence ${advice.confidence.toFixed(2)} below ${p.min_confidence}`;
   }

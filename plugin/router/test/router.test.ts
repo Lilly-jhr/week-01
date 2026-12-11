@@ -118,6 +118,10 @@ test("step up: effort first on failing tests, then a tier", () => {
   assert.equal(d1.rule, "R-EFFORT-FIRST"); assert.equal(d1.tier, 0); assert.equal(d1.effort, "high");
   const d2 = decide({ policy: P, off: false, tier: 0, effort: "high", features: f, advice: stay(0), floorTier: -1, estimate: est(0) });
   assert.equal(d2.rule, "R-STEPUP-TESTFAIL"); assert.equal(d2.tier, 1); assert.equal(d2.effort, "medium");
+  // One change per decision: an effort raise is not combined with an engine-advised model switch.
+  const d1b = decide({ policy: P, off: false, tier: 1, effort: "medium", features: F({ tier: 1, test_fail_streak: 2 }),
+    advice: { engine: "x", tier: 2, effort: null, confidence: 0.9, rationale: "" }, floorTier: -1, estimate: est(1) });
+  assert.equal(d1b.rule, "R-EFFORT-FIRST"); assert.equal(d1b.tier, 1); assert.equal(d1b.effort, "high");
   const d3 = decide({ policy: P, off: false, tier: 0, effort: "medium", features: F({ cmd_failures: 3 }), advice: stay(0), floorTier: -1, estimate: est(0) });
   assert.equal(d3.rule, "R-STEPUP-CMDFAIL"); assert.equal(d3.tier, 1);
 });
