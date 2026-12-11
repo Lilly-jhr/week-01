@@ -24,9 +24,9 @@ decision traces, and one command switches it off. It is evaluated on SWE-rebench
 |---|---|
 | Pi | `@earendil-works/pi-coding-agent` **1.8.0** (each router trace's `session_start` record logs the version found at run time) |
 | Harbor | **0.28.0**, environment `podman` |
-| Agent adapter | Harbor's built-in `pi` agent, subclassed in [`harbor_ext/routed_pi.py`](harbor_ext/routed_pi.py) (`RoutedPi`). It adds our model pool and, for Best, the plugin |
+| Agent adapter | Harbor's built-in `pi` agent, subclassed in [`harbor_ext/routed_pi.py`](harbor_ext/routed_pi.py) (`RoutedPi`). It adds our model pool, installs Pi 1.8.0 from a local bundle and, for Best, loads the plugin. All three configurations use this same adapter |
 | Dataset | `swe-rebench/swe-rebench-leaderboard` (Harbor registry) |
-| Models | Alibaba Model Studio, Singapore, OpenAI-compatible API: see [`pi-config/models.json`](pi-config/models.json) |
+| Models | Alibaba Model Studio, Singapore, OpenAI-compatible API: see [`pi-config/models.json`](pi-config/models.json). Two model providers: Qwen (Alibaba) and DeepSeek. Actual spend is $0 (free quota); costs in our files are reference costs at list prices |
 | Node | ≥ 22.19 (Pi's requirement). Tests use Node's built-in type stripping |
 
 ## Install the plugin into Pi (one command)
@@ -52,6 +52,9 @@ scripts/run_config.sh A|B|Best <ids-file> [jobs-dir] [n-concurrent]     # e.g. s
 | B | `qwen3.7-flash` pinned | no |
 | Best | starts on `qwen3.7-flash`, engine `rules` | yes |
 
+- One-time setup, before the first run:
+  - `scripts/prep_pi_bundle.sh` builds `build/pi-bundle-1.8.0.tar.gz`, Node 22 and Pi 1.8.0 taken from the pinned sandbox image (`podman build -t localhost/trp-pi:1.8.0 container/`). The adapter copies this bundle into each task container. Harbor's default install downloads nvm, Node and Pi there instead, which failed or hung in two of our smoke trials.
+  - Run `(cd plugin/router && npm ci --ignore-scripts)` so the plugin's `node_modules` are uploaded with it.
 - It reads `DASHSCOPE_API_KEY` from `.env` (see `.env.example`).
 - It runs `harbor run -d swe-rebench/swe-rebench-leaderboard -e podman -a harbor_ext.routed_pi:RoutedPi --ak version=1.8.0 …`.
 - `Best-judge` runs the second engine. It is not part of RESULTS.md.
