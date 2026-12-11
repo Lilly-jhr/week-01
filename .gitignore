@@ -22,3 +22,4 @@ docs/simhours-scenario-author/
 docs/simhours-world-author/
 # upload zips are build output (rebuilt from interim/world + interim/sealed)
 interim/upload/
+build/

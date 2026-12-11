@@ -32,6 +32,9 @@ It moves back down only after the work has gone well, and only when the move pay
 | standard | deepseek-v4.1-flash | 0.30 / 1.20 / 0.006 | assumed 3 minutes (not measured) |
 | frontier | deepseek-v4-pro-0813 | 1.32 / 3.96 / 0.132 | at least 15 minutes (measured, E5) |
 
+- **Two providers.** The tiers come from two model makers: Alibaba (Qwen: economy) and DeepSeek (standard, frontier). All three are served through one API platform, Alibaba Model Studio. The course tutors confirmed (Slack, 10 Dec 2026) that "provider" means the company behind the model, not the API service.
+- **Price gap.** The strongest model, deepseek-v4-pro-0813, costs 44× the cheapest, qwen3.7-flash, on input (1.32 / 0.03) and 30× on output (3.96 / 0.13); the rule requires at least 3× on both. Prices checked on 8 Dec 2026.
+- **Actual spend.** Everything runs on Model Studio's free quota, so actual spend is $0. Every cost in our files is a reference cost at the list prices above.
 - Configuration A pins **frontier** at Pi's default thinking level (medium).
 - Configuration B pins **economy**.
 - Frontier costs 44 times economy per input token.

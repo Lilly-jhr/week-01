@@ -5,7 +5,8 @@ One adapter runs all three configurations so they differ only in what the brief 
   B    -m modelstudio/qwen3.7-flash          (pinned cheapest; no plugin)
   Best -m modelstudio/qwen3.7-flash --ak router=true [--ak engine=rules|llm-judge]
 
-What it changes relative to harbor.agents.installed.pi.Pi.run (which it otherwise mirrors):
+What it changes relative to harbor.agents.installed.pi.Pi (whose run() it otherwise mirrors):
+  * installs Node 22 + Pi 1.8.0 from build/pi-bundle-1.8.0.tar.gz instead of downloading them;
   * writes pi-config/models.json (the Model Studio pool) as Pi's models.json;
   * passes DASHSCOPE_API_KEY from the host environment into the agent process only;
   * for Best: uploads plugin/router (with its node_modules) and policy/ to /opt/router and adds
@@ -28,6 +29,7 @@ from harbor.agents.installed.pi import Pi, PiOptions
 REPO = Path(__file__).resolve().parents[1]
 REMOTE_ROUTER = PurePosixPath("/opt/router")
 CONFIG_DIR = pi_mod._REMOTE_PI_CONFIG_DIR
+PI_CLI = "/opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
 
 
 class RoutedPiOptions(PiOptions):
@@ -52,19 +54,28 @@ class RoutedPi(Pi):
         return "pi"  # same agent as Harbor's; the plugin is the only difference
 
     async def install(self, environment) -> None:
-        # Node and Pi are downloaded inside each task container (nvm + npm). A transient download
-        # failure killed one smoke trial (exit 1), so retry the same install up to 3 times.
-        # Applied identically to A, B and Best.
-        last: Exception | None = None
-        for attempt in range(3):
-            try:
-                await super().install(environment)
-                return
-            except Exception as exc:  # noqa: BLE001
-                last = exc
-                self.logger.warning(f"Pi install attempt {attempt + 1} failed: {exc!s:.300}")
-        assert last is not None
-        raise last
+        """Install Node 22 + Pi 1.8.0 from a host-built bundle (scripts/prep_pi_bundle.sh).
+
+        Harbor's default install downloads nvm, Node and Pi inside every task container. In our
+        smoke trials that failed once (exit 1) and hung past an 18-minute limit once. The bundle is
+        built from the pinned image localhost/trp-pi:1.8.0, so every configuration runs the same
+        Pi 1.8.0 and no trial depends on the network for setup. Applied identically to A, B, Best.
+        """
+        bundle = REPO / "build" / "pi-bundle-1.8.0.tar.gz"
+        if not bundle.exists():
+            raise FileNotFoundError(f"{bundle} missing: run scripts/prep_pi_bundle.sh")
+        await environment.upload_file(bundle, "/tmp/pi-bundle.tar.gz")
+        await self.exec_as_root(
+            environment,
+            command=(
+                "set -e; mkdir -p /opt/pi && tar xzf /tmp/pi-bundle.tar.gz -C /opt/pi && rm -f /tmp/pi-bundle.tar.gz && "
+                "ln -sf /opt/pi/bin/node /usr/local/bin/node && "
+                f"ln -sf {PI_CLI} /usr/local/bin/pi && chmod -R a+rX /opt/pi && node --version && pi --version"
+            ),
+        )
+
+    def get_version_command(self) -> str | None:
+        return "pi --version"
 
     @classmethod
     def check_model_credentials(cls, connection, *, kwargs, env, explicit_env=None):
@@ -112,7 +123,7 @@ class RoutedPi(Pi):
             environment,
             command=(
                 f'{shell_var}="${env_var}"; unset {env_var}; '
-                f". ~/.nvm/nvm.sh; "
+                "export PATH=/usr/local/bin:$PATH; "
                 f"mkdir -p {shlex.quote(str(session_dir))} && "
                 "{ status=$(exec 3>&1; { "
                 f'printf "%s" "${shell_var}" | '
