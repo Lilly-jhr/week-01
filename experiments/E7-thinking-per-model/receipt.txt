@@ -1,0 +1,3 @@
+Router receipt: $0.0566 total (modelstudio/qwen3.7-flash 17 calls $0.0029; modelstudio/deepseek-v4.1-flash 10 calls $0.0071; modelstudio/deepseek-v4-pro-0813 8 calls $0.0466)
+cache hit 80.6%, 4 model switches, 0 effort changes, 0 provider errors
+pinned to A's model: ~$0.1848 (ESTIMATE, same tokens at A's prices)
