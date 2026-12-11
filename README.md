@@ -1,0 +1,96 @@
+# Routed Harness: a cache-aware model router for the Pi coding agent
+
+Copperline's router for [Pi](https://pi.dev). It runs as a Pi extension and picks the model and thinking level:
+- before every LLM call;
+- for every sub-task handed to a fresh context.
+
+It prices each switch against the warm prompt cache. It explains itself with `/route`, a receipt and JSONL
+decision traces, and one command switches it off. It is evaluated on SWE-rebench through Harbor.
+
+| Document | What it holds |
+|---|---|
+| [POLICY.md](POLICY.md) + [policy/policy.yaml](policy/policy.yaml) | The rules, in plain words and as the file the router reads |
+| [DESIGN.md](DESIGN.md) | Engines, levels, switch-cost model, context integrity, how Req. 9 was tested |
+| [RESULTS.md](RESULTS.md) | A, B and Best on the held-out ids ([HELDOUT.md](HELDOUT.md)) |
+| [FAILURES.md](FAILURES.md), [PREDICTIONS.md](PREDICTIONS.md) | What went wrong, scored against the interim predictions |
+| [CLAIMS.md](CLAIMS.md), [KNOWN_GAPS.md](KNOWN_GAPS.md) | What we claim, how sure we are, and what we know is missing |
+| [MEMO.md](MEMO.md) | One page for Copperline's VP of Engineering |
+| [experiments/](experiments/) | E0–E6: observations of the provider and of Pi that the design rests on |
+| [interim/](interim/) | The Sim Hours world and scenarios (interim submission) and the feedback on them |
+
+## Versions
+
+| Part | Version |
+|---|---|
+| Pi | `@earendil-works/pi-coding-agent` **1.8.0** (each router trace's `session_start` record logs the version found at run time) |
+| Harbor | **0.28.0**, environment `podman` |
+| Agent adapter | Harbor's built-in `pi` agent, subclassed in [`harbor_ext/routed_pi.py`](harbor_ext/routed_pi.py) (`RoutedPi`). It adds our model pool and, for Best, the plugin |
+| Dataset | `swe-rebench/swe-rebench-leaderboard` (Harbor registry) |
+| Models | Alibaba Model Studio, Singapore, OpenAI-compatible API: see [`pi-config/models.json`](pi-config/models.json) |
+| Node | ≥ 22.19 (Pi's requirement). Tests use Node's built-in type stripping |
+
+## Install the plugin into Pi (one command)
+
+```bash
+npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.8.0 && (cd plugin/router && npm ci --ignore-scripts) && pi install ./plugin/router
+```
+
+- `pi install` registers the package's `pi.extensions` entry (`plugin/router/index.ts`).
+- To load it for one run only: `pi -e plugin/router/index.ts`.
+- Pi has no permission prompts, so run it in a container. [`scripts/pi_local.sh`](scripts/pi_local.sh) runs Pi 1.8.0 in a podman sandbox (`container/Containerfile`) with only the provider key inside.
+- The model pool: copy `pi-config/models.json` to Pi's agent directory and set `DASHSCOPE_API_KEY`.
+
+## Run a configuration through Harbor (one command)
+
+```bash
+scripts/run_config.sh A|B|Best <ids-file> [jobs-dir] [n-concurrent]     # e.g. scripts/run_config.sh Best HELDOUT.md
+```
+
+| Config | Model | Plugin |
+|---|---|---|
+| A | `deepseek-v4-pro-0813` pinned, Pi's default thinking (medium) | no |
+| B | `qwen3.7-flash` pinned | no |
+| Best | starts on `qwen3.7-flash`, engine `rules` | yes |
+
+- It reads `DASHSCOPE_API_KEY` from `.env` (see `.env.example`).
+- It runs `harbor run -d swe-rebench/swe-rebench-leaderboard -e podman -a harbor_ext.routed_pi:RoutedPi --ak version=1.8.0 …`.
+- `Best-judge` runs the second engine. It is not part of RESULTS.md.
+- After the runs:
+  - `python3 scripts/collect_runs.py` copies run files to `runs/` and decision records to `traces/`;
+  - `python3 scripts/compute_results.py` writes the RESULTS.md table;
+  - `python3 scripts/brier.py` scores the predictions.
+
+## Using it
+
+- **`/route [N]`** explains the last N decisions in plain words: model, rule, and the stay vs switch estimate.
+- **`/route off`** pins `deepseek-v4-pro-0813` (configuration A's model) until **`/route on`**. You can also start with `--route-off` or `ROUTER_OFF=1`.
+- **Receipt:** at the end of each task, a notice and `receipt-*.txt` show the model mix, cost, cache hit rate, switches and the pinned-to-A **estimate**.
+- **Traces:** one JSONL record per decision in `$ROUTER_TRACE_DIR` (default `~/.pi/router-traces`).
+- **Engine:** `ROUTER_ENGINE=rules` (default) or `llm-judge`. The policy file does not change.
+
+## Tests
+
+```bash
+cd plugin/router && npm test
+```
+
+The tests cover:
+- the loader failing closed;
+- the brief's 60k-token switch example;
+- floors holding against injected text;
+- engines swapping with the policy file unchanged;
+- the kill switch;
+- step-up, step-down and gate rules;
+- the signals.
+
+## Credits and what is ours
+
+| Part | Origin |
+|---|---|
+| `plugin/router/src/subtask.ts` | The spawn-and-parse pattern (`pi --mode json -p --no-session`, summing `message_end` usage) follows Pi's `examples/extensions/subagent/index.ts` (MIT, Pi 1.8.0). The spec format, floor inheritance, the one-at-a-time gate and folding child usage into the parent with `pi.appendUsage` are **ours** |
+| `harbor_ext/routed_pi.py` | Subclasses Harbor's `harbor.agents.installed.pi.Pi` (Apache-2.0). `run()` mirrors the parent's command line (the log filter is imported from it). The pool config, plugin upload and router environment are **ours** |
+| `plugin/probe/` | **Ours**: the observation probe used for E0–E6 |
+| Everything else in `plugin/router/`, `policy/`, `scripts/`, `experiments/` | **Ours** |
+| `yaml` npm package 2.9.1 (ISC) | Dependency of the policy loader. 2.8.x has advisory GHSA-48c2-rrv3-qjmp, so we pinned the fixed version |
+
+We read but did not copy pi-jev-router or any other router.

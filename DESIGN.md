@@ -1,123 +1,118 @@
-# Copperline model router for Pi: design (draft)
+# Copperline model router for Pi: design
 
-**Status at the interim (9 Dec 2026):** this is the design we froze before building. The rules it
-enforces are in `policy/policy.yaml` (v0.1-draft). The code is being written for the final. Today the
-repository holds only the probe extension (`plugin/probe/`) used for experiments E0–E6. PREDICTIONS.md
-cites the features named here. Anything we change while building goes in a changelog at the end of this
-file, so the predictions can still be checked against what was planned.
+**Stack:**
+- Pi 1.8.0 (`@earendil-works/pi-coding-agent`) with one extension, `plugin/router/index.ts`.
+- Alibaba Model Studio (Singapore). Three tiers: economy `qwen3.7-flash`, standard `deepseek-v4.1-flash`, frontier `deepseek-v4-pro-0813`.
+- Policy `policy/policy.yaml` v1.0.0 ([POLICY.md](POLICY.md)).
+- Harbor 0.28.0 with adapter `harbor_ext/routed_pi.py:RoutedPi`, a subclass of Harbor's `pi` agent.
 
-**Stack:** Pi 1.8.0 (`@earendil-works/pi-coding-agent`), Alibaba Model Studio (Singapore,
-OpenAI-compatible API), three tiers: economy `qwen3.7-flash`, standard `deepseek-v4.1-flash`,
-frontier `deepseek-v4-pro-0813`. Held-out runs go through Harbor 0.28.0.
+The interim draft of this file (9 Dec) is in git history at tag `interim`. The changelog at the end lists what changed while building.
 
-## 1. How a decision is made
+## 1. Engines and their shared interface
 
 ```
-signals from the run ─► engine (advice) ─► policy rules ─► floors (applied last) ─► model + effort
-                                                │
-                                   switch-cost estimate (stay vs switch)
+tool results ─► Signals ─► Features (numbers only) ─► engine.suggest() ─► decide(): policy rules ─► floors last ─► pi.setModel / setThinkingLevel
+                                                        (advice)           gates priced by the estimator
 ```
 
-1. **Signals.** The plugin watches tool results and edits: failing test commands, failed shell
-   commands, the same file region edited again, calls with no progress, files touched, idle time,
-   compactions and sub-task starts.
-2. **Engine.** It gives advice only, as `suggest(features) → {tier, effort, confidence, rationale}`.
-   There are two interchangeable engines: `rules` (no LLM) and `llm-judge` (the economy model, given a
-   sanitised feature summary with no task text). The engine is chosen in config, and swapping it changes
-   no policy rule.
-3. **Policy.** Every rule in `policy/policy.yaml` has an id (`R-…`). Rules can veto or adjust the
-   advice: the ceiling, hysteresis (`R-NOSWITCH-STREAK`), warm-cache protection (`R-NOSWITCH-WARM`),
-   effort before model (`R-EFFORT-FIRST`), and step-down only at cheap moments (`R-STEPDOWN`).
-4. **Floors last.** `R-FLOOR-SENSITIVE` sets the minimum tier from the **files actually touched**.
-   Words in the ticket do not set it. `R-FLOOR-NO-TEXT-OVERRIDE` means no text anywhere can lower a
-   tier. No engine output and no other rule can go below a floor.
-5. **Applying it.** The plugin calls `pi.setModel` and sets the thinking level between calls. E3
-   showed a change made in `message_end` applies at the very next provider request in the same run.
+**The interface.** Every engine implements `suggest(features) → {tier, effort, confidence, rationale}` (`src/engines/types.ts`).
+- `Features` holds only counts and flags: failed test runs in a row, failed commands, edits to one region, calls without progress, spend, latency, calls since the last switch, and cache warmth.
+- No ticket text, file content or tool output reaches an engine (R-FLOOR-NO-TEXT-OVERRIDE).
 
-## 2. The policy loader fails closed
+**The two engines:**
+- **`rules`** (`src/engines/rules.ts`, no LLM, our best engine). A fixed trouble score: 0.5 × failed test runs + 0.3 × failed commands + 0.4 × repeat edits + 0.1 × calls without progress.
+  - At 1.2 or more it advises one tier up.
+  - At 0.2 or less, with green evidence, it advises one tier down.
+- **`llm-judge`** (`src/engines/llm-judge.ts`). The economy model gets the same Features as JSON and answers in JSON.
+  - It stands in for Jev, which we have no key for.
+  - It asks again only when the features change.
+  - On any error it answers with confidence 0, and the policy ignores it.
+  - Its usage is added to the receipt.
 
-The loader validates `policy.yaml` against a schema at start-up. It checks that every rule id is
-known, that every required key is present, and that every model is one of the tiers.
-- On any error the plugin **refuses to start routing**. It logs why and pins the frontier tier (the
-  same state as `R-OFF`).
-- A missing floor value counts as the **highest** tier, never as 0 or "no floor".
-- There are only two deliberate defaults, each logged in the `session_start` trace record:
-  - the default tier is `economy`;
-  - `R-NOSWITCH-WARM.default` is 180 s, the shortest cache lifetime we observed (E5).
+**Swapping engines.** The engine is chosen with `ROUTER_ENGINE`. The policy file is the same for both; a unit test checks its hash.
 
-This is the defence against the S1 mechanism: a value read as its default without anyone noticing.
+**What advice can and cannot do.**
+- `decide()` (`src/decide.ts`, pure and unit-tested) applies the step-up rules whatever the engine says.
+- It accepts advice only at ≥0.6 confidence, then runs the gates:
+  - R-CEIL, the cost ceiling;
+  - R-NOSWITCH-STREAK, the hysteresis;
+  - R-NOSWITCH-WARM, the priced switch;
+  - R-STEPDOWN, green evidence and payback.
+- It applies the floors **last**. An engine can ask for a higher tier but can never take a call below a floor.
 
-## 3. Switch-cost estimate (`R-NOSWITCH-WARM`)
+## 2. Levels of routing and what context each receives
 
-Before any model change the plugin estimates two numbers, and logs both in the decision record:
-- **Stay cost:** the prefix tokens × the current model's cached price, if the cache counts as warm.
-- **Switch cost:** the prefix tokens × the new model's full input price. On Model Studio a switch is
-  a full miss on the new model (E1), and there is no write premium (E0).
+| Level | When | Context the work receives | Cost |
+|---|---|---|---|
+| **Per call** | Before the first call (`before_agent_start`) and after every turn whose message asked for tools (`turn_end`, after the tools ran). The decision is made between calls, so no request is ever rewritten | Pi's full, unchanged session: system prompt, tools and history. Only the `model` field and the thinking parameters change | A switch makes the new model read the prefix uncached (E1). An effort change keeps the cache (E2) |
+| **Per sub-task** (`subtask` tool, R-SUBTASK) | When the agent hands off a self-contained piece of work | **Only a written spec**, never the parent's history. The spec has the goal, the files, what is known, the constraints and the done-when test. The child is a fresh `pi -p --no-session` process with this plugin. It starts at economy or the parent's floor, whichever is higher | The spec, plus Pi's ~1.5k-token fixed prefix, plus the child's own work, all on a cold cache: a cheap moment to choose a model. The child's usage is folded into the parent with `pi.appendUsage` and the receipt |
 
-The switch is taken only if the estimated saving pays it back within `payback_calls` (3).
-- **When the cache counts as warm:** the time since the last call on that model is below its observed
-  lifetime: qwen3.7-flash 180 s, deepseek-v4-pro-0813 900 s (E5).
-- **When it counts as cold:**
-  - right after a compaction, when only Pi's ~1.3k-token fixed prefix stays cached (E4);
-  - at the start of a sub-task;
-  - after an idle gap longer than the lifetime.
+## 3. The switch-cost model
 
-  These are the "cheap moments" where `R-STEPDOWN` may act.
-- **After the call:** the provider's reported usage (`cacheRead`, `cost.total`) is joined to the
-  record, so every estimate can be checked against the actual cost.
+For the next call, `src/estimator.ts` prices two options and logs both in the decision record before any change:
+- **stay** = cached × the current model's cache price + new tokens × its input price + expected output × its output price;
+- **switch** = the same on the target model, with the target's own cache state.
 
-## 4. Two levels of routing
-
-- **Per call:** a tier and effort for each LLM call. Effort changes come first because on this
-  provider they keep the cache (E2).
-- **Per sub-task (`R-SUBTASK`):**
-  - A sub-task gets a fresh context and its own routing decision from a written spec: the goal, the
-    files, what is known so far, the constraints and the acceptance check.
-  - It is built on Pi's subagent example (credited), which runs each child as a separate `pi` process,
-    with up to 4 at once.
-  - **Known risk (S2):** each child process loads its own copy of the plugin, and the plugin's state is
-    in memory. Any limiter or budget in the plugin is therefore per process, not shared. The provider's
-    limit is per account, summed over every key (Model Studio rate limits). For the final we either
-    keep the sub-task concurrency low or move the shared counters to a file that every process reads.
-
-## 5. Cost accounting (receipts)
-
-The receipt adds up the provider's own usage objects, not estimates:
-- every `message_end` assistant message;
-- **plus** the compaction summary call's usage from `session_compact` (`compactionEntry.usage`).
-  It is not a `message_end` message, so a receipt that only sums `message_end` undercounts (E4).
-- **plus** each child's usage, folded into the parent with `pi.appendUsage`. The subagent example does
-  not add child usage to the parent's totals (its README, line 178).
-
-Cached input is read from Pi's `usage.cacheRead`. On Model Studio, Pi fills it from
-`prompt_tokens_details.cached_tokens` (E0). A receipt line "if pinned to frontier" is shown and
-labelled as an **estimate**.
-
-## 6. What an engineer sees and controls
-
-- **Decision records:** one JSONL line per decision in `traces/`, with:
-  - the signals and the engine's advice;
-  - the rule id that decided it;
-  - the stay and switch estimates;
-  - the tier and effort chosen;
-  - then the reported usage joined after the call.
-
-  A `session_start` record gives the plugin, policy and Pi versions. It also proves the plugin
-  loaded inside a Harbor trial.
-- **`/route`:** the last N decisions in plain words, for example "stepped up to frontier:
-  R-STEPUP-TESTFAIL, `pytest tests/test_x.py` failed twice".
-- **Receipt at task end:** the model mix, cost split into cached input, uncached input and output, the
-  cache hit rate, the number of switches and the pinned estimate.
-- **Off switch (`R-OFF`):** `/route off` (or the `--route-off` flag) stops routing and pins the
-  frontier tier until `/route on`.
-
-## 7. What the interim scenarios mean for this build
-
-| Scenario | What we build or test because of it |
+| Term | Where it comes from |
 |---|---|
-| S1 The cheap reviewer (a policy value read as its default) | Fail-closed loader (§2); a unit test that a missing floor key refuses to start rather than reading 0 |
-| S2 The 429 storm (one quota, many plugin instances) | A cap on sub-task concurrency; a 429 counts as an infrastructure error in the results, never as a failed task; a shared counter if time allows (§4) |
-| S3 The budget that burned too fast (cached tokens read as 0) | A receipt test that checks `cacheRead > 0` against the session files; compaction and child usage included (§5) |
+| Prefix size | The last call's prompt (input + cacheRead + cacheWrite) plus its output, plus the new tool results (chars ÷ 4) |
+| Warm or cold | Time since that model's last call against the cache lifetime in the policy: 180 s for qwen3.7-flash, 900 s for deepseek-v4-pro (E5). A compaction resets every model to cold |
+| How much is cached | The warm part is rounded down to 128-token blocks, as observed (E1). The target's cache counts as warm up to the prefix it last saw: caches are per model and survive a short excursion (E1) |
+| Prices | From the policy, including qwen's long-request price tiers. A cache write costs the input price: Model Studio charges no write premium (E0). With another provider, `cache_write` carries the premium, for example 1.25× in the brief's example, which a unit test reproduces |
+
+**When a switch pays:**
+- The premium is `switch − stay` for the next call.
+- The payback is the premium ÷ the saving per later warm call.
+- A step down must pay back within 3 calls. An engine-only step up may cost at most $0.01 extra. A rule-driven step up (failing tests and the like) is a quality decision: it is priced and logged, but not blocked.
+
+**Worked example on our prices.**
+- A 30k-token warm prefix on frontier costs $0.0040 to stay.
+- Stepping down to economy then costs 30k × $0.03/M = $0.0009, so the switch is cheaper at once (payback 0).
+- Stepping **up** from economy costs $0.040 on the switch call against $0.0002 to stay: a $0.04 premium that never pays back in money.
+- So on this pool, step-ups are bought for quality, and step-downs are almost always cheap.
+
+**After the call** the provider's reported usage is joined to the same record: `usage.input`, `cacheRead`, `cost`, `cache_hit`. The record also holds `estimate_error_usd` and `applied`, which says whether the model that ran is the one decided.
+
+## 4. What each switch loses
+
+| Switch point | What is lost | Where it shows |
+|---|---|---|
+| Model change mid-session | The new model's cache for the whole prefix: a full uncached read (E1). Pi drops the old model's thinking blocks from the history (`transform-messages.ts`), so the new model sees the actions but not the reasoning behind them. The system prompt and tools are byte-identical (E1 fingerprints) | Decision record: `switched`, `estimate.switch.cached_tokens`; the next record's `usage.cache_hit` |
+| Effort change | Nothing in the cache on Model Studio (E2). On a provider whose cache key includes thinking settings, this would be a reset | `effort_changed`, then `usage.cache_hit` |
+| Sub-task start | All of the parent's history, by design: only the spec crosses. Anything the parent knew but did not write in the spec is lost | `subtask_start.spec` in the trace |
+| Compaction (Pi's own, left alone) | Older turns are replaced by a summary, so the prefix changes and **every model's cache is reset**. The summary call is billed but is not a `message_end` (E4) | A `compaction` trace record. After it, `coldAll` is set, so the next estimate is cold and any switch is cheap. The summary's usage goes to the receipt |
+
+## 5. How compaction is handled
+
+- The plugin does not trigger, block or rewrite compaction. It has no `context`, `before_provider_request` or `session_before_compact` handler.
+- On `session_compact` it marks every model's cache cold, which is exactly when R-STEPDOWN's payback is 0.
+- It adds `compactionEntry.usage` to the receipt.
+- Compaction triggers at `contextTokens > window − 16384`. With a 1M-token window it should rarely fire on SWE-rebench tasks; the held-out traces show whether it did.
+
+## 6. Does a model change take effect at the next LLM call? Yes, and how we tested it
+
+**E3** (`experiments/E3-setmodel-next-call/`):
+- `pi.setModel()` was called from an extension handler during an agent run, after call 4.
+- The outgoing payload of request 5 (seen in `before_provider_request`) and assistant message 5 were already on the new model. The same held for the switch back.
+- Pi's `prepareRequest` re-reads the model before every request.
+
+**In every trace:** each decision record carries `usage.applied`. That field compares the model the provider reports for the very next call with the model the router chose. RESULTS.md counts any `false`.
+
+**Proof the plugin loaded in Harbor:** each Best trial has `agent/router/router-*.jsonl`. Its `session_start` record holds the plugin version, the policy version and the Pi version.
+
+## 7. What the engineer sees and controls
+
+- `/route [N]`: the last N decisions in plain words, with the stay vs switch estimate.
+- A receipt at task end: model mix, cost, cache hit rate, switches, and the pinned-to-A cost labelled ESTIMATE.
+- `/route off` / `--route-off` / `ROUTER_OFF=1`: pins configuration A's model.
+- JSONL traces, one record per decision.
+- A policy file that fails closed: a missing, unknown or misspelt key means no routing and the pinned model.
 
 ## Changelog
-- 9 Dec 2026: first draft, frozen with the interim submission.
+
+- **9 Dec (interim):** draft frozen.
+- **11 Dec, built:**
+  - Decisions moved from `message_end` (E3's hook) to `turn_end`, so a decision sees the tool results of the turn it follows.
+  - The "cheap moment" for step-downs is now computed as payback ≤ 3 calls rather than a fixed list.
+  - The 128-token cache blocks are modelled.
+  - Sub-tasks are our own small tool, built on the subagent example's spawn pattern, with concurrency 1, not 4.

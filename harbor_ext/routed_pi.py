@@ -1,0 +1,116 @@
+"""Harbor 0.28.0 agent adapter: Harbor's built-in `pi` agent plus our model pool and router plugin.
+
+One adapter runs all three configurations so they differ only in what the brief says they differ in:
+  A    -m modelstudio/deepseek-v4-pro-0813   (pinned strongest, Pi's default effort; no plugin)
+  B    -m modelstudio/qwen3.7-flash          (pinned cheapest; no plugin)
+  Best -m modelstudio/qwen3.7-flash --ak router=true [--ak engine=rules|llm-judge]
+
+What it changes relative to harbor.agents.installed.pi.Pi.run (which it otherwise mirrors):
+  * writes pi-config/models.json (the Model Studio pool) as Pi's models.json;
+  * passes DASHSCOPE_API_KEY from the host environment into the agent process only;
+  * for Best: uploads plugin/router (with its node_modules) and policy/ to /opt/router and adds
+    `--extension /opt/router/plugin/router/index.ts`; router traces go to <agent logs>/router/,
+    which Harbor copies back into the trial directory.
+Usage: harbor run ... -a harbor_ext.routed_pi:RoutedPi --ak version=1.8.0 [--ak router=true]
+"""
+from __future__ import annotations
+
+import os
+import shlex
+import uuid
+from pathlib import Path, PurePosixPath
+
+from pydantic import Field
+
+from harbor.agents.installed import pi as pi_mod
+from harbor.agents.installed.pi import Pi, PiOptions
+
+REPO = Path(__file__).resolve().parents[1]
+REMOTE_ROUTER = PurePosixPath("/opt/router")
+CONFIG_DIR = pi_mod._REMOTE_PI_CONFIG_DIR
+
+
+class RoutedPiOptions(PiOptions):
+    router: bool = Field(default=False, description="Load the Copperline router plugin (configuration Best)")
+    engine: str = Field(default="rules", description="Router engine: rules | llm-judge")
+
+
+class RoutedPi(Pi):
+    options_model = RoutedPiOptions
+    options: RoutedPiOptions
+
+    @property
+    def _router(self) -> bool:
+        return bool(self.options.router)
+
+    @property
+    def _engine(self) -> str:
+        return self.options.engine
+
+    @staticmethod
+    def name() -> str:
+        return "pi"  # same agent as Harbor's; the plugin is the only difference
+
+    @classmethod
+    def check_model_credentials(cls, connection, *, kwargs, env, explicit_env=None):
+        if not os.environ.get("DASHSCOPE_API_KEY"):
+            raise ValueError("DASHSCOPE_API_KEY is not set in the environment running harbor")
+
+    async def run(self, instruction, environment, context) -> None:
+        if not self.model_name or "/" not in self.model_name:
+            raise ValueError("model must be provider/model, e.g. modelstudio/qwen3.7-flash")
+        provider, model_id = self.model_name.split("/", 1)
+        env = {"DASHSCOPE_API_KEY": os.environ["DASHSCOPE_API_KEY"]}
+
+        await self._ensure_config_dir(environment)
+        await self._upload_config_text(
+            environment,
+            content=(REPO / "pi-config" / "models.json").read_text(),
+            remote_path=(CONFIG_DIR / "models.json").as_posix(),
+            filename="models.json",
+        )
+
+        extension_args = ""
+        if self._router:
+            await self.exec_as_root(environment, command=f"mkdir -p {REMOTE_ROUTER}/plugin")
+            await environment.upload_dir(REPO / "plugin" / "router", (REMOTE_ROUTER / "plugin" / "router").as_posix())
+            await environment.upload_dir(REPO / "policy", (REMOTE_ROUTER / "policy").as_posix())
+            await self.exec_as_root(environment, command=f"chmod -R a+rX {REMOTE_ROUTER}")
+            extension_args = f"--extension {shlex.quote((REMOTE_ROUTER / 'plugin/router/index.ts').as_posix())} "
+            env["ROUTER_ENGINE"] = self._engine
+            env["ROUTER_TRACE_DIR"] = (self.environment_logs_dir / "router").as_posix()
+            if os.environ.get("ROUTER_OFF"):
+                env["ROUTER_OFF"] = os.environ["ROUTER_OFF"]
+
+        cli_flags = self.build_cli_flags()
+        if cli_flags:
+            cli_flags += " "
+        output_path = self.environment_logs_dir / self._OUTPUT_FILENAME
+        session_dir = self.environment_logs_dir / self._SESSIONS_DIRECTORY
+        self._session_usage_start = {}
+
+        shell_var = f"pi_instruction_{uuid.uuid4().hex}"
+        env_var = shell_var.upper()
+        env[env_var] = instruction
+        log_path = shlex.quote(str(output_path))
+        await self.exec_as_agent(
+            environment,
+            command=(
+                f'{shell_var}="${env_var}"; unset {env_var}; '
+                f". ~/.nvm/nvm.sh; "
+                f"mkdir -p {shlex.quote(str(session_dir))} && "
+                "{ status=$(exec 3>&1; { "
+                f'printf "%s" "${shell_var}" | '
+                f"PI_CODING_AGENT_DIR={shlex.quote(CONFIG_DIR.as_posix())} pi --print --mode json "
+                f"--session-dir {shlex.quote(str(session_dir))} "
+                f"--provider {shlex.quote(provider)} --model {shlex.quote(model_id)} "
+                f"{extension_args}{cli_flags}"
+                '3>&- 2>&1; echo "$?" >&3; } | '
+                f"node -e {shlex.quote(pi_mod._PI_LOG_FILTER)} 3>&- > {log_path}"
+                ") || status=$?; "
+                'if [ "$status" != 0 ]; then '
+                f"tail -c 8192 {log_path} >&2; "
+                'exit "${status:-1}"; fi; }'
+            ),
+            env=env,
+        )
