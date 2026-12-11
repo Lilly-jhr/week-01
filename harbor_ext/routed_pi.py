@@ -51,6 +51,21 @@ class RoutedPi(Pi):
     def name() -> str:
         return "pi"  # same agent as Harbor's; the plugin is the only difference
 
+    async def install(self, environment) -> None:
+        # Node and Pi are downloaded inside each task container (nvm + npm). A transient download
+        # failure killed one smoke trial (exit 1), so retry the same install up to 3 times.
+        # Applied identically to A, B and Best.
+        last: Exception | None = None
+        for attempt in range(3):
+            try:
+                await super().install(environment)
+                return
+            except Exception as exc:  # noqa: BLE001
+                last = exc
+                self.logger.warning(f"Pi install attempt {attempt + 1} failed: {exc!s:.300}")
+        assert last is not None
+        raise last
+
     @classmethod
     def check_model_credentials(cls, connection, *, kwargs, env, explicit_env=None):
         if not os.environ.get("DASHSCOPE_API_KEY"):

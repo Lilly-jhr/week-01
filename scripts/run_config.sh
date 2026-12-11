@@ -24,6 +24,6 @@ INC=(); for t in "${TASKS[@]}"; do INC+=(-i "swe-rebench/$t"); done
 echo "config=$CFG model=$MODEL tasks=${#TASKS[@]} jobs=$JOBS"
 cd "$ROOT"
 PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" "$ROOT/.venv/bin/harbor" run \
-  -d swe-rebench/swe-rebench-leaderboard -e podman -n "$N" -k 1 \
+  -d swe-rebench/swe-rebench-leaderboard -e podman -n "$N" -k 1 --agent-setup-timeout-multiplier 3 \
   -a harbor_ext.routed_pi:RoutedPi --ak version=1.8.0 -m "$MODEL" "${EXTRA[@]}" \
   "${INC[@]}" -o "$JOBS/$CFG" --yes
