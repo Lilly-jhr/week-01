@@ -76,6 +76,7 @@ export default function router(pi: ExtensionAPI) {
     compactedSinceCall: false,
     lastPrompt: 0,
     lastOutput: 0,
+    thinkingTokens: new Map<string, number>(), // per model: its thinking blocks still in the history
     outputs: [] as number[],
     growth: 0,
     inheritedFloor: -1,
@@ -142,9 +143,14 @@ export default function router(pi: ExtensionAPI) {
     if (!policy) return;
     const now = Date.now();
     const nextPrompt = S.lastPrompt + S.lastOutput + S.growth;
+    // Pi re-sends thinking blocks only to the model that wrote them (transform-messages.ts; seen in
+    // the smoke trial: a switch shrank the prompt by the old model's thinking, a step back restored it).
+    const curThinking = S.thinkingTokens.get(policy.tiers[S.tier].model) ?? 0;
+    const promptForTier = policy.tiers.map((t) => Math.max(0, nextPrompt - curThinking + (S.thinkingTokens.get(t.model) ?? 0)));
     const avgOut = S.outputs.length ? S.outputs.reduce((a, b) => a + b, 0) / S.outputs.length : 500;
     const estimate = (to: number) => estimateSwitch(policy!, S.tier, to, {
       nowMs: now, nextPromptTokens: nextPrompt, expectedOutputTokens: Math.round(avgOut), cache: S.cache, coldAll: S.coldAll,
+      promptForTier,
     }, Math.max(1, S.lastOutput + S.growth));
     const f = features(now);
     let advice: Advice;
@@ -189,6 +195,7 @@ export default function router(pi: ExtensionAPI) {
       switched, effort_changed: effortChanged, applied_ok: res.ok, apply_error: res.error ?? null,
       floor: { tier: floorTier() >= 0 ? policy.tiers[floorTier()].name : null, sensitive_paths: signals.touchedSensitive.slice(0, 10) },
       estimate: d.estimate, next_prompt_tokens_est: nextPrompt,
+      thinking_tokens_in_history: Object.fromEntries(S.thinkingTokens),
     };
     S.decisions.push({ ...d, rec });
     if (S.pending) flushPending(null);
@@ -249,6 +256,8 @@ export default function router(pi: ExtensionAPI) {
     const u = m.usage ?? {};
     const usage = { input: u.input ?? 0, output: u.output ?? 0, cacheRead: u.cacheRead ?? 0, cacheWrite: u.cacheWrite ?? 0, cost: u.cost?.total ?? 0 };
     const key = `${m.provider}/${m.model}`;
+    const thinkChars = (m.content ?? []).filter((c: any) => c.type === "thinking").reduce((a: number, c: any) => a + String(c.thinking ?? "").length, 0);
+    if (thinkChars > 0) S.thinkingTokens.set(key, (S.thinkingTokens.get(key) ?? 0) + Math.round(thinkChars / 4));
     ledger.add("main", key, usage, typeof m.durationMs === "number" ? m.durationMs : undefined);
     if (m.stopReason === "error") ledger.errors++;
     const prompt = usage.input + usage.cacheRead + usage.cacheWrite;
@@ -275,6 +284,7 @@ export default function router(pi: ExtensionAPI) {
 
   pi.on("session_compact", async (event) => {
     S.coldAll = true; S.compactedSinceCall = true; // a compaction is a cache reset for every model
+    S.thinkingTokens.clear(); // summarised turns no longer carry their thinking blocks
     const e = event.compactionEntry as any;
     if (e?.usage) {
       const u = e.usage;

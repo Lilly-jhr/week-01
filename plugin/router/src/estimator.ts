@@ -27,11 +27,14 @@ export interface EstimateInput {
   cache: CacheState[];       // one per tier
   coldAll: boolean;          // a compaction since the last call: every cache is reset
   cacheBlockTokens?: number; // cache granularity; default CACHE_BLOCK_TOKENS
+  promptForTier?: number[];  // prompt size as each tier would see it (Pi re-sends a model's own
+                             // thinking blocks only to that model); defaults to nextPromptTokens
 }
 
 export interface CallEstimate {
   tier: number;
   warm: boolean;
+  prompt_tokens: number;
   cached_tokens: number;
   uncached_tokens: number;
   usd: number;
@@ -58,11 +61,12 @@ function cost(p: Price, cached: number, uncached: number, out: number): number {
 
 export function estimateCall(policy: Policy, tier: number, inp: EstimateInput): CallEstimate {
   const s = inp.cache[tier];
+  const prompt = inp.promptForTier?.[tier] ?? inp.nextPromptTokens;
   const warm = isWarm(policy, tier, s, inp.nowMs, inp.coldAll);
-  const cached = warm ? blockFloor(Math.min(s.lastPromptTokens, inp.nextPromptTokens), inp.cacheBlockTokens ?? CACHE_BLOCK_TOKENS) : 0;
-  const uncached = Math.max(0, inp.nextPromptTokens - cached);
-  const p = priceFor(policy.tiers[tier], inp.nextPromptTokens);
-  return { tier, warm, cached_tokens: cached, uncached_tokens: uncached, usd: cost(p, cached, uncached, inp.expectedOutputTokens) };
+  const cached = warm ? blockFloor(Math.min(s.lastPromptTokens, prompt), inp.cacheBlockTokens ?? CACHE_BLOCK_TOKENS) : 0;
+  const uncached = Math.max(0, prompt - cached);
+  const p = priceFor(policy.tiers[tier], prompt);
+  return { tier, warm, prompt_tokens: prompt, cached_tokens: cached, uncached_tokens: uncached, usd: cost(p, cached, uncached, inp.expectedOutputTokens) };
 }
 
 /** Cost of a later call on a tier once its cache is warm on the whole previous prefix. */

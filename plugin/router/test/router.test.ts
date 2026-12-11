@@ -77,6 +77,16 @@ test("warm cache is counted in 128-token blocks (E1)", () => {
   assert.equal(e.stay.cached_tokens, 3328);
 });
 
+test("a switch prices the prompt the target model will see (thinking blocks are per model)", () => {
+  const now = Date.now();
+  const e = estimateSwitch(P, 0, 1, { nowMs: now, nextPromptTokens: 10700, expectedOutputTokens: 0, coldAll: false,
+    promptForTier: [10700, 7300, 7300],
+    cache: [{ lastCallMs: now - 1000, lastPromptTokens: 10497 }, { lastCallMs: null, lastPromptTokens: 0 }, { lastCallMs: null, lastPromptTokens: 0 }] }, 300);
+  assert.equal(e.switch!.prompt_tokens, 7300);
+  assert.equal(e.switch!.uncached_tokens, 7300);
+  assert.equal(e.stay.prompt_tokens, 10700);
+});
+
 test("a compaction makes every cache cold", () => {
   const now = Date.now();
   const e = estimateSwitch(P, 0, 2, { nowMs: now, nextPromptTokens: 20000, expectedOutputTokens: 0, cache: warmCache(now), coldAll: true }, 500);
