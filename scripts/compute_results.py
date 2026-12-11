@@ -29,6 +29,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TASK_RE = re.compile(r"[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+-[0-9]+(?:_[a-z]+)?")
 CONFIGS = ["A", "B", "Best"]
+RUNS = ROOT / "runs"
+TRACES = ROOT / "traces"
 
 
 def load_prices():
@@ -121,14 +123,14 @@ def trial_figures(trial: Path) -> dict:
 
 
 def config_figures(cfg: str, ids: list[str]) -> dict:
-    index_p = ROOT / "runs" / cfg / "index.json"
+    index_p = RUNS / cfg / "index.json"
     index = json.loads(index_p.read_text()) if index_p.exists() else {}
     per_task, missing = {}, []
     for t in ids:
         if t not in index:
             missing.append(t)
             continue
-        fig = trial_figures(ROOT / "runs" / cfg / t / index[t]["counted_trial"])
+        fig = trial_figures(RUNS / cfg / t / index[t]["counted_trial"])
         fig["passed"] = index[t]["passed"]
         fig["reward"] = index[t]["reward"]
         fig["attempts"] = len(index[t]["attempts"])
@@ -161,7 +163,7 @@ def prediction_checks(best: dict) -> dict:
     """The operational definitions in PREDICTIONS.md, evaluated on the Best runs."""
     s1, s2, s3 = [], [], []
     for task, fig in best["per_task"].items():
-        trace = ROOT / "traces" / "Best" / f"{task}.jsonl"
+        trace = TRACES / "Best" / f"{task}.jsonl"
         recs = list(read_jsonl(trace)) if trace.exists() else []
         for r in recs:
             if r.get("kind") == "session_start" and r.get("policy_error"):
@@ -220,11 +222,15 @@ def per_task_table(figs: list[dict], ids: list[str]) -> str:
 
 
 def main():
+    global RUNS, TRACES
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids", default=str(ROOT / "HELDOUT.md"))
     ap.add_argument("--configs", nargs="+", default=CONFIGS)
     ap.add_argument("--write", action="store_true")
+    ap.add_argument("--runs", default=str(ROOT / "runs"))
+    ap.add_argument("--traces", default=str(ROOT / "traces"))
     a = ap.parse_args()
+    RUNS, TRACES = Path(a.runs), Path(a.traces)
     ids = list(dict.fromkeys(TASK_RE.findall(Path(a.ids).read_text())))
     figs = [config_figures(c, ids) for c in a.configs]
     md = table(figs) + "\n\n**Per task**\n\n" + per_task_table(figs, ids)
