@@ -149,3 +149,26 @@ export function decide(inp: DecideInput): Decision {
   return { tier: want, effort, rule, reason, candidate_tier: candidate, fired_stepup: fired, blocked_by: blocked,
     estimate: want === candidate ? est : inp.estimate(want) };
 }
+
+/** Classify a provider error message from Pi (stopReason "error"). */
+export function errorKind(msg: string | null | undefined): "rate_limit" | "overload" | "too_large" | "other" {
+  const m = String(msg ?? "");
+  if (/\b413\b|too large|payload too large|request entity/i.test(m)) return "too_large";
+  if (/\b429\b|rate.?limit|too many requests|quota|throttl/i.test(m)) return "rate_limit";
+  if (/\b50[0234]\b|overload|unavailable|internal server error|bad gateway|timeout/i.test(m)) return "overload";
+  return "other";
+}
+
+/**
+ * R-FAILOVER: after `count` errors of one kind in a row on the current tier, which tier to use next.
+ * Returns null to keep retrying the same model (Pi backs off by itself). Never below the floor.
+ */
+export function failoverTier(p: Policy, tier: number, floorTier: number, kind: ReturnType<typeof errorKind>, count: number): number | null {
+  const need = kind === "too_large" ? (p.failover_too_large_at_once ? 1 : p.failover_overload)
+    : kind === "rate_limit" ? p.failover_rate_limit : kind === "overload" ? p.failover_overload : Infinity;
+  if (count < need) return null;
+  const top = p.tiers.length - 1;
+  if (tier < top) return tier + 1;
+  const down = tier - 1;
+  return down >= 0 && down >= floorTier ? down : null;
+}

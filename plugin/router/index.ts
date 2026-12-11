@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { loadPolicy, priceFor, type Effort, type Policy } from "./src/policy.ts";
 import { estimateSwitch, isWarm, type CacheState } from "./src/estimator.ts";
 import { Signals } from "./src/signals.ts";
-import { decide, type Decision } from "./src/decide.ts";
+import { decide, errorKind, failoverTier, type Decision } from "./src/decide.ts";
 import { rulesEngine } from "./src/engines/rules.ts";
 import { makeJudgeEngine } from "./src/engines/llm-judge.ts";
 import type { Advice, Engine, Features } from "./src/engines/types.ts";
@@ -83,6 +83,8 @@ export default function router(pi: ExtensionAPI) {
     decisions: [] as Decision[] & any[],
     pending: null as PendingDecision | null,
     seq: 0,
+    errKind: null as string | null,
+    errCount: 0,
   };
   if (policy && env.ROUTER_MIN_TIER) {
     const i = policy.tiers.findIndex((t) => t.name === env.ROUTER_MIN_TIER);
@@ -247,7 +249,7 @@ export default function router(pi: ExtensionAPI) {
     return undefined;
   });
 
-  pi.on("message_end", async (event) => {
+  pi.on("message_end", async (event, ctx) => {
     const m = event.message as any;
     if (m.role !== "assistant" || !policy) return undefined;
     S.call++;
@@ -269,8 +271,35 @@ export default function router(pi: ExtensionAPI) {
       cache_hit: prompt ? usage.cacheRead / prompt : null, stop_reason: m.stopReason, duration_ms: m.durationMs ?? null,
       error: m.errorMessage ?? null, applied: S.pending ? S.pending.model === key : null };
     flushPending(actual);
+    if (m.stopReason === "error") await onProviderError(ctx, m.errorMessage);
+    else { S.errKind = null; S.errCount = 0; }
     return undefined;
   });
+
+  /** R-FAILOVER. Pi backs off and retries on its own; it re-reads the model before the retry. */
+  async function onProviderError(ctx: ExtensionContext, message: string | undefined) {
+    if (!policy) return;
+    const kind = errorKind(message);
+    S.errCount = S.errKind === kind ? S.errCount + 1 : 1;
+    S.errKind = kind;
+    const target = S.off ? null : failoverTier(policy, S.tier, floorTier(), kind, S.errCount);
+    const from = { tier: policy.tiers[S.tier].name, model: policy.tiers[S.tier].model, effort: S.effort };
+    let res: { ok: boolean; error?: string } = { ok: true };
+    if (target !== null) {
+      res = await apply(ctx, target, policy.start_effort);
+      if (res.ok) { S.tier = target; S.effort = policy.start_effort; S.callsSinceSwitch = 0; ledger.switches++; S.errCount = 0; S.errKind = null; }
+    }
+    S.seq++;
+    write({ kind: "decision", decision_id: `${runId}#${S.seq}`, call: S.call + 1, trigger: "provider_error",
+      engine: { name: "none", inputs: null, output: null }, rule: target !== null ? "R-FAILOVER" : "RETRY",
+      reason: target !== null ? `${kind} error ${S.errCount || "x"} times on ${from.model}: switch to ${policy.tiers[target].model}`
+        : `${kind} error on ${from.model} (${S.errCount} in a row): Pi backs off and retries the same model`,
+      error: String(message ?? "").slice(0, 300), error_kind: kind,
+      from, to: { tier: policy.tiers[S.tier].name, model: policy.tiers[S.tier].model, effort: S.effort },
+      switched: target !== null && res.ok, effort_changed: false, applied_ok: res.ok, apply_error: res.error ?? null,
+      floor: { tier: floorTier() >= 0 ? policy.tiers[floorTier()].name : null, sensitive_paths: signals.touchedSensitive.slice(0, 10) },
+      estimate: null, usage: null });
+  }
 
   pi.on("turn_end", async (event, ctx) => {
     if (!policy) return undefined;

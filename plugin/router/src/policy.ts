@@ -42,6 +42,9 @@ export interface Policy {
   reedit_region_lines: number;
   stepup_stall: number;
   stepdown_calls_without_failure: number;
+  failover_rate_limit: number;
+  failover_overload: number;
+  failover_too_large_at_once: boolean;
   subtask_max_concurrent: number;
   subtask_inherit_floor: boolean;
   subtask_timeout_s: number;
@@ -91,7 +94,7 @@ const KNOWN_TOP_KEYS = new Set([
   "version", "updated", "owner", "tiers", "start_tier", "start_effort", "efforts",
   "R-CEIL", "R-LATENCY", "R-FLOOR-SENSITIVE", "R-FLOOR-NO-TEXT-OVERRIDE", "R-NOSWITCH-WARM",
   "R-NOSWITCH-STREAK", "R-ENGINE-CONFIDENCE", "R-EFFORT-FIRST", "R-STEPUP-TESTFAIL", "R-STEPUP-CMDFAIL",
-  "R-STEPUP-REEDIT", "R-STEPUP-STALL", "R-STEPDOWN", "R-SUBTASK", "R-OFF",
+  "R-STEPUP-REEDIT", "R-STEPUP-STALL", "R-STEPDOWN", "R-FAILOVER", "R-SUBTASK", "R-OFF",
 ]);
 
 /** Validate a parsed policy object. Throws PolicyError on the first problem. */
@@ -147,6 +150,9 @@ export function validatePolicy(raw: any): Policy {
     reedit_region_lines: num(raw, "R-STEPUP-REEDIT.region_lines", 1),
     stepup_stall: num(raw, "R-STEPUP-STALL.calls_without_progress", 1),
     stepdown_calls_without_failure: num(raw, "R-STEPDOWN.calls_without_failure", 1),
+    failover_rate_limit: num(raw, "R-FAILOVER.rate_limit_errors_before_switch", 1),
+    failover_overload: num(raw, "R-FAILOVER.overload_errors_before_switch", 1),
+    failover_too_large_at_once: bool(raw, "R-FAILOVER.too_large_switch_at_once"),
     subtask_max_concurrent: num(raw, "R-SUBTASK.max_concurrent", 1),
     subtask_inherit_floor: bool(raw, "R-SUBTASK.inherit_floor"),
     subtask_timeout_s: num(raw, "R-SUBTASK.timeout_seconds", 1),

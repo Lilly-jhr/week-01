@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { loadPolicy, validatePolicy, PolicyError, type Policy } from "../src/policy.ts";
 import { estimateSwitch, type CacheState } from "../src/estimator.ts";
-import { decide } from "../src/decide.ts";
+import { decide, errorKind, failoverTier } from "../src/decide.ts";
 import { Signals } from "../src/signals.ts";
 import { rulesEngine } from "../src/engines/rules.ts";
 import { makeJudgeEngine } from "../src/engines/llm-judge.ts";
@@ -186,4 +186,16 @@ test("rules engine: trouble steps up, green steps down", async () => {
   assert.equal((await rulesEngine.suggest(F({ test_fail_streak: 2, cmd_failures: 1 }))).tier, 1);
   assert.equal((await rulesEngine.suggest(F({ tier: 2, last_test: "pass" }))).tier, 1);
   assert.equal((await rulesEngine.suggest(F({ tier: 1, cmd_failures: 1, calls_since_failure: 1 }))).tier, 1);
+});
+
+test("R-FAILOVER: retry first on 429/503, switch after 2 in a row; 413 switches at once; never below a floor", () => {
+  assert.equal(errorKind("429 Too Many Requests: rate limit exceeded"), "rate_limit");
+  assert.equal(errorKind("503 Service Unavailable"), "overload");
+  assert.equal(errorKind("413 Request Entity Too Large"), "too_large");
+  assert.equal(failoverTier(P, 0, -1, "rate_limit", 1), null);
+  assert.equal(failoverTier(P, 0, -1, "rate_limit", 2), 1);
+  assert.equal(failoverTier(P, 2, -1, "overload", 2), 1);
+  assert.equal(failoverTier(P, 2, 2, "overload", 2), null, "frontier floor: keep retrying frontier");
+  assert.equal(failoverTier(P, 1, -1, "too_large", 1), 2);
+  assert.equal(failoverTier(P, 1, -1, "other", 5), null);
 });

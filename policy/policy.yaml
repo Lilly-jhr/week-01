@@ -79,6 +79,15 @@ R-STEPDOWN:
   # and only when it pays back within R-NOSWITCH-WARM.payback_calls (always true on a cold cache:
   # after a compaction, after an idle gap longer than the cache lifetime, or at a sub-task start)
 
+# ── Provider errors ──────────────────────────────────────────────────────────────────────────
+# Pi itself backs off and retries a failed call (up to 3 times: 2 s, 4 s, 8 s). This rule only says
+# when to stop retrying the same model and move to another one (rate limits are per model here).
+R-FAILOVER:
+  rate_limit_errors_before_switch: 2   # HTTP 429: after this many in a row on one model, switch model
+  overload_errors_before_switch: 2     # HTTP 503/5xx/overloaded: same
+  too_large_switch_at_once: true       # HTTP 413: retrying the same request cannot help; switch now
+  # target: one tier up if there is one, else one tier down, never below a floor
+
 # ── Sub-tasks ────────────────────────────────────────────────────────────────────────────────
 R-SUBTASK:
   max_concurrent: 1                  # one child at a time: every process shares one account quota (S2)
