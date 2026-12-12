@@ -19,7 +19,7 @@ function signature(f: Features): string {
     Math.min(f.calls_since_progress, 10), Math.min(f.calls_since_failure, 6), f.compacted].join("|");
 }
 
-export function makeJudgeEngine(opts: { baseUrl: string; apiKey: string | undefined; model: string; provider: string; timeoutMs?: number }): Engine {
+export function makeJudgeEngine(opts: { baseUrl: string; apiKey: string | undefined; model: string; provider: string; timeoutMs?: number; maxTokens?: number }): Engine {
   let last: { sig: string; advice: Advice } | null = null;
   return {
     name: "llm-judge",
@@ -29,12 +29,13 @@ export function makeJudgeEngine(opts: { baseUrl: string; apiKey: string | undefi
       if (!opts.apiKey) return { engine: "llm-judge", tier: f.tier, effort: null, confidence: 0, rationale: "no API key", error: "no API key" };
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 20000);
+      let usage: Advice["usage"]; // kept outside the try: a call with an unusable answer is still billed
       try {
         const res = await fetch(`${opts.baseUrl.replace(/\/$/, "")}/chat/completions`, {
           method: "POST", signal: ctrl.signal,
           headers: { "content-type": "application/json", authorization: `Bearer ${opts.apiKey}` },
           body: JSON.stringify({
-            model: opts.model, max_tokens: 120, temperature: 0,
+            model: opts.model, max_tokens: opts.maxTokens ?? 1000, temperature: 0, // reasoning models spend part of this before they answer
             // no thinking for the judge: Model Studio uses enable_thinking, OpenAI-style APIs reasoning_effort
             ...(opts.provider === "modelstudio" ? { enable_thinking: false } : { reasoning_effort: "minimal" }),
             response_format: { type: "json_object" },
@@ -45,9 +46,11 @@ export function makeJudgeEngine(opts: { baseUrl: string; apiKey: string | undefi
         if (!res.ok) throw new Error(`HTTP ${res.status}: ${JSON.stringify(body).slice(0, 200)}`);
         const u = body.usage ?? {};
         const cached = u.prompt_tokens_details?.cached_tokens ?? 0;
-        const usage = { provider: opts.provider, model: opts.model, input: (u.prompt_tokens ?? 0) - cached,
+        usage = { provider: opts.provider, model: opts.model, input: (u.prompt_tokens ?? 0) - cached,
           output: u.completion_tokens ?? 0, cacheRead: cached, cacheWrite: 0, cost: 0 };
-        const out = JSON.parse(body.choices?.[0]?.message?.content ?? "{}");
+        const content = body.choices?.[0]?.message?.content;
+        if (!content) throw new Error(`empty answer (finish_reason ${body.choices?.[0]?.finish_reason})`);
+        const out = JSON.parse(content);
         const tier = Number.isInteger(out.tier) ? Math.max(0, Math.min(f.n_tiers - 1, out.tier)) : f.tier;
         const conf = typeof out.confidence === "number" ? Math.max(0, Math.min(1, out.confidence)) : 0;
         const effort = ["low", "medium", "high"].includes(out.effort) ? out.effort : null;
@@ -55,7 +58,7 @@ export function makeJudgeEngine(opts: { baseUrl: string; apiKey: string | undefi
         last = { sig, advice };
         return advice;
       } catch (e: any) {
-        return { engine: "llm-judge", tier: f.tier, effort: null, confidence: 0, rationale: "judge error: stay", error: String(e?.message ?? e) };
+        return { engine: "llm-judge", tier: f.tier, effort: null, confidence: 0, rationale: "judge error: stay", error: String(e?.message ?? e), usage };
       } finally {
         clearTimeout(timer);
       }

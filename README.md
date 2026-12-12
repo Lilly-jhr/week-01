@@ -15,7 +15,7 @@ decision traces, and one command switches it off. It is evaluated on SWE-rebench
 | [FAILURES.md](FAILURES.md), [PREDICTIONS.md](PREDICTIONS.md) | What went wrong, scored against the interim predictions |
 | [CLAIMS.md](CLAIMS.md), [KNOWN_GAPS.md](KNOWN_GAPS.md) | What we claim, how sure we are, and what we know is missing |
 | [MEMO.md](MEMO.md) | One page for Copperline's VP of Engineering |
-| [experiments/](experiments/) | E0–E6: observations of the provider and of Pi that the design rests on |
+| [experiments/](experiments/) | E0–E10: observations of the providers and of Pi, a sub-task run, the second engine, and a check of two held-out tasks with the reference solution |
 | [interim/](interim/) | The Sim Hours world and scenarios (interim submission) and the feedback on them |
 
 ## Versions
@@ -26,7 +26,7 @@ decision traces, and one command switches it off. It is evaluated on SWE-rebench
 | Harbor | **0.28.0**, environment `podman` |
 | Agent adapter | Harbor's built-in `pi` agent, subclassed in [`harbor_ext/routed_pi.py`](harbor_ext/routed_pi.py) (`RoutedPi`). It adds our model pool, installs Pi 1.8.0 from a local bundle and, for Best, loads the plugin. All three configurations use this same adapter |
 | Dataset | `swe-rebench/swe-rebench-leaderboard` (Harbor registry) |
-| Models | Policy 1.1.0 pool ([`policy/policy.yaml`](policy/policy.yaml)): `meta/muse-ember-1.1` (Meta Model API, defined in [`pi-config/models.json`](pi-config/models.json)), `google/gemini-3.8-flash` and `google/gemini-4-hydrogen` (Pi's built-in Google provider). Two providers: Meta and Google. Actual spend is $0 (free tiers); costs in our files are reference costs at list prices |
+| Models | Policy 1.1.0 pool ([`policy/policy.yaml`](policy/policy.yaml)): `meta/muse-ember-1.1` (Meta Model API, defined in [`pi-config/models.json`](pi-config/models.json)), `google/gemini-3.5-flash-lite` (Pi's built-in Google provider). Two providers: Meta and Google. Actual spend is $0 (free tiers); costs in our files are reference costs at list prices |
 | Node | ≥ 22.19 (Pi's requirement). Tests use Node's built-in type stripping |
 
 ## Install the plugin into Pi (one command)
@@ -48,7 +48,7 @@ scripts/run_config.sh A|B|Best <ids-file> [jobs-dir] [n-concurrent]     # e.g. s
 
 | Config | Model | Plugin |
 |---|---|---|
-| A | `google/gemini-4-hydrogen` pinned, Pi's default thinking (medium) | no |
+| A | `google/gemini-3.5-flash-lite` pinned, Pi's default thinking (medium) | no |
 | B | `meta/muse-ember-1.1` pinned | no |
 | Best | starts on `meta/muse-ember-1.1`, engine `rules` | yes |
 
@@ -58,15 +58,18 @@ scripts/run_config.sh A|B|Best <ids-file> [jobs-dir] [n-concurrent]     # e.g. s
 - It reads the keys from `.env` (see `.env.example`). Only the keys of the providers a run uses enter the task container: `GEMINI_API_KEY` for A, `META_API_KEY` for B, both for Best.
 - It runs `harbor run -d swe-rebench/swe-rebench-leaderboard -e podman -a harbor_ext.routed_pi:RoutedPi --ak version=1.8.0 …`.
 - `Best-judge` runs the second engine. It is not part of RESULTS.md.
+- `scripts/rerun_tasks.sh <config> <task-id>…` repeats tasks whose attempt was cut short by infrastructure, with the agent time limit doubled (RESULTS.md, "Rerun rule").
+- Every configuration loads the **pacer** (`plugin/router/pacer.ts`, limits in `pi-config/rate-limits.json`). It waits before a call that would break a free tier's per-minute limit, and never changes a request. It is needed for free tiers only.
 - After the runs:
-  - `python3 scripts/collect_runs.py` copies run files to `runs/` and decision records to `traces/`;
-  - `python3 scripts/compute_results.py` writes the RESULTS.md table;
+  - `python3 scripts/collect_runs.py` copies run files to `runs/` and decision records to `traces/`, and removes any key value found in `.env`;
+  - `python3 scripts/compute_results.py --write` writes the RESULTS.md table;
+  - `python3 scripts/check_estimates.py --write` compares the router's estimates with reported usage;
   - `python3 scripts/brier.py` scores the predictions.
 
 ## Using it
 
 - **`/route [N]`** explains the last N decisions in plain words: model, rule, and the stay vs switch estimate.
-- **`/route off`** pins `google/gemini-4-hydrogen` (configuration A's model) until **`/route on`**. You can also start with `--route-off` or `ROUTER_OFF=1`.
+- **`/route off`** pins `google/gemini-3.5-flash-lite` (configuration A's model) until **`/route on`**. You can also start with `--route-off` or `ROUTER_OFF=1`.
 - **Receipt:** at the end of each task, a notice and `receipt-*.txt` show the model mix, cost, cache hit rate, switches and the pinned-to-A **estimate**.
 - **Traces:** one JSONL record per decision in `$ROUTER_TRACE_DIR` (default `~/.pi/router-traces`).
 - **Engine:** `ROUTER_ENGINE=rules` (default) or `llm-judge`. The policy file does not change.
@@ -84,7 +87,8 @@ The tests cover:
 - engines swapping with the policy file unchanged;
 - the kill switch;
 - step-up, step-down and gate rules;
-- the signals.
+- the signals;
+- the second engine failing safely on an unusable answer.
 
 ## Credits and what is ours
 

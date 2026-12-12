@@ -1,0 +1,139 @@
+{
+    "schema_version": 1,
+    "id": "74ae9c4e-8c65-4515-9579-376124ddbc09",
+    "task_name": "swe-rebench/sigma67__ytmusicapi-909_interface",
+    "trial_name": "sigma67__ytmusicapi-909_interfac__dJhnfrT",
+    "trial_uri": "file:///home/ilillijuhar/projects/TRP/week-01/jobs/B/2026-12-12__08-40-17/sigma67__ytmusicapi-909_interfac__dJhnfrT",
+    "task_id": {
+        "org": "swe-rebench",
+        "name": "sigma67__ytmusicapi-909_interface",
+        "ref": "sha256:0ae897d34831274cdc8d8d25139898c0ef06074dc5c72982fac63b3123af9988"
+    },
+    "source": "swe-rebench/swe-rebench-leaderboard",
+    "task_checksum": "30375d64af3679e013b1a8aa5e2862d695bb9db11168fa223ba85e745ee5c5ae",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "swe-rebench/sigma67__ytmusicapi-909_interface",
+            "ref": "sha256:0ae897d34831274cdc8d8d25139898c0ef06074dc5c72982fac63b3123af9988",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "swe-rebench/swe-rebench-leaderboard"
+        },
+        "trial_name": "sigma67__ytmusicapi-909_interfac__dJhnfrT",
+        "trials_dir": "jobs/B/2026-12-12__08-40-17",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": 3.0,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "harbor_ext.routed_pi:RoutedPi",
+            "import_path": null,
+            "model_name": "meta/muse-ember-1.1",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "version": "1.8.0"
+            },
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "podman",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "1367f103-2f7a-411a-9b9d-4c91b44b85a5",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "pi",
+        "version": "1.8.0",
+        "model_info": {
+            "name": "muse-ember-1.1",
+            "provider": "meta"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 9861668,
+        "n_cache_tokens": 9691076,
+        "n_output_tokens": 58751,
+        "cost_usd": 0.051886442,
+        "model_usage": {
+            "meta/muse-ember-1.1": {
+                "n_input_tokens": 9861668,
+                "n_cache_tokens": 9691076,
+                "n_output_tokens": 58751,
+                "cost_usd": 0.051886442000000005
+            }
+        },
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-12T06:08:58.304861Z",
+    "finished_at": "2026-12-12T06:36:27.247931Z",
+    "environment_setup": {
+        "started_at": "2026-12-12T06:08:58.307752Z",
+        "finished_at": "2026-12-12T06:08:59.468020Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-12T06:08:59.468045Z",
+        "finished_at": "2026-12-12T06:09:02.681195Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-12T06:09:02.681474Z",
+        "finished_at": "2026-12-12T06:35:08.632151Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-12T06:35:09.051716Z",
+        "finished_at": "2026-12-12T06:36:16.286468Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

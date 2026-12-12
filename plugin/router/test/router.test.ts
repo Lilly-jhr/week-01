@@ -219,3 +219,29 @@ test("R-FAILOVER: retry first on 429/503, switch after 2 in a row; 413 switches 
   assert.equal(failoverTier(P, 2, -1, "quota", 1), 1, "top tier out of quota: one tier down");
   assert.equal(failoverTier(P, 2, 2, "quota", 1), null, "never below the floor");
 });
+
+test("llm-judge: an empty or cut-off answer gives confidence 0 but is still billed; a good one is used (E9)", async () => {
+  const { createServer } = await import("node:http");
+  const answers = [{ content: "", finish_reason: "length" }, { content: '{"tier": 1, "ra', finish_reason: "length" },
+    { content: '{"tier": 1, "effort": null, "confidence": 0.9, "rationale": "stuck"}', finish_reason: "stop" }];
+  let maxTokens = 0;
+  const srv = createServer((req, res) => {
+    let b = ""; req.on("data", (c) => (b += c)).on("end", () => {
+      maxTokens = JSON.parse(b).max_tokens; const a = answers.shift()!;
+      res.setHeader("content-type", "application/json");
+      res.end(JSON.stringify({ choices: [{ message: { content: a.content }, finish_reason: a.finish_reason }], usage: { prompt_tokens: 261, completion_tokens: 120 } }));
+    });
+  });
+  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
+  try {
+    const judge = makeJudgeEngine({ baseUrl: `http://127.0.0.1:${(srv.address() as any).port}`, apiKey: "k", model: "m", provider: "p" });
+    const f = { tier: 0, n_tiers: 2 } as any;
+    for (let i = 0; i < 2; i++) {
+      const a = await judge.suggest(f);
+      assert.equal(a.confidence, 0); assert.ok(a.error); assert.equal(a.usage?.output, 120);
+    }
+    const good = await judge.suggest(f);
+    assert.equal(good.tier, 1); assert.equal(good.confidence, 0.9);
+    assert.ok(maxTokens >= 1000);
+  } finally { srv.close(); }
+});

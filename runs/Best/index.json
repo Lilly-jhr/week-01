@@ -1,0 +1,208 @@
+{
+  "copier-org__copier-2646": {
+    "counted_trial": "copier-org__copier-2646__ZkCLSh9",
+    "passed": true,
+    "reward": 1.0,
+    "attempts": [
+      {
+        "trial": "copier-org__copier-2646__ZkCLSh9",
+        "task": "copier-org__copier-2646",
+        "reward": 1.0,
+        "passed": true,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 125,
+        "error_calls": 23,
+        "started_at": "2026-12-12T09:23:06.773123Z",
+        "finished_at": "2026-12-12T09:43:42.820161Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T09:23:11.233781Z",
+          "finished_at": "2026-12-12T09:43:09.388941Z"
+        },
+        "job": "2026-12-12__12-22-57"
+      }
+    ]
+  },
+  "nesquena__hermes-webui-330_interface": {
+    "counted_trial": "nesquena__hermes-webui-330_inter__ku6dYjS",
+    "passed": false,
+    "reward": 0.0,
+    "attempts": [
+      {
+        "trial": "nesquena__hermes-webui-330_inter__6pLuMYv",
+        "task": "nesquena__hermes-webui-330_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": true,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 4,
+        "error_calls": 4,
+        "started_at": "2026-12-12T09:57:12.145995Z",
+        "finished_at": "2026-12-12T09:58:37.290229Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T09:57:16.644007Z",
+          "finished_at": "2026-12-12T09:58:24.135967Z"
+        },
+        "job": "2026-12-12__12-22-57"
+      },
+      {
+        "trial": "nesquena__hermes-webui-330_inter__7GZHCVW",
+        "task": "nesquena__hermes-webui-330_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": true,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": "Best: the network dropped between 12:49 and 12:54 UTC on 12 Dec, 22 min into the run; the run ended on connection timeouts to both providers (6 calls failed to connect).",
+        "exception": null,
+        "assistant_calls": 61,
+        "error_calls": 7,
+        "started_at": "2026-12-12T12:32:23.636389Z",
+        "finished_at": "2026-12-12T12:54:46.985889Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T12:32:37.079651Z",
+          "finished_at": "2026-12-12T12:54:30.021707Z"
+        },
+        "job": "2026-12-12__15-32-08"
+      },
+      {
+        "trial": "nesquena__hermes-webui-330_inter__ku6dYjS",
+        "task": "nesquena__hermes-webui-330_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 70,
+        "error_calls": 5,
+        "started_at": "2026-12-12T13:17:15.986876Z",
+        "finished_at": "2026-12-12T13:57:34.207381Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T13:17:29.536208Z",
+          "finished_at": "2026-12-12T13:57:17.521499Z"
+        },
+        "job": "2026-12-12__16-17-00"
+      }
+    ]
+  },
+  "olofk__fusesoc-776_interface": {
+    "counted_trial": "olofk__fusesoc-776_interface__UFmhrqW",
+    "passed": true,
+    "reward": 1.0,
+    "attempts": [
+      {
+        "trial": "olofk__fusesoc-776_interface__UFmhrqW",
+        "task": "olofk__fusesoc-776_interface",
+        "reward": 1.0,
+        "passed": true,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 47,
+        "error_calls": 7,
+        "started_at": "2026-12-12T09:43:42.848010Z",
+        "finished_at": "2026-12-12T09:49:13.271314Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T09:43:47.344166Z",
+          "finished_at": "2026-12-12T09:48:59.445404Z"
+        },
+        "job": "2026-12-12__12-22-57"
+      }
+    ]
+  },
+  "pyinfra-dev__pyinfra-1679_interface": {
+    "counted_trial": "pyinfra-dev__pyinfra-1679_interf__L22RjVZ",
+    "passed": false,
+    "reward": 0.0,
+    "attempts": [
+      {
+        "trial": "pyinfra-dev__pyinfra-1679_interf__L22RjVZ",
+        "task": "pyinfra-dev__pyinfra-1679_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 32,
+        "error_calls": 2,
+        "started_at": "2026-12-12T09:49:13.282462Z",
+        "finished_at": "2026-12-12T09:55:47.426018Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T09:49:18.244579Z",
+          "finished_at": "2026-12-12T09:55:34.244071Z"
+        },
+        "job": "2026-12-12__12-22-57"
+      }
+    ]
+  },
+  "sigma67__ytmusicapi-909_interface": {
+    "counted_trial": "sigma67__ytmusicapi-909_interfac__qRyk92P",
+    "passed": false,
+    "reward": 0.0,
+    "attempts": [
+      {
+        "trial": "sigma67__ytmusicapi-909_interfac__E69LtNf",
+        "task": "sigma67__ytmusicapi-909_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": true,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 4,
+        "error_calls": 4,
+        "started_at": "2026-12-12T09:55:47.435633Z",
+        "finished_at": "2026-12-12T09:57:12.138589Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T09:55:51.854351Z",
+          "finished_at": "2026-12-12T09:56:59.210196Z"
+        },
+        "job": "2026-12-12__12-22-57"
+      },
+      {
+        "trial": "sigma67__ytmusicapi-909_interfac__LhLCyXy",
+        "task": "sigma67__ytmusicapi-909_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": true,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": "Best: the network went down at about 11:45 UTC on 12 Dec, 75 min into the run; the run ended on connection errors.",
+        "exception": null,
+        "assistant_calls": 245,
+        "error_calls": 19,
+        "started_at": "2026-12-12T10:32:03.649473Z",
+        "finished_at": "2026-12-12T11:51:19.292306Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T10:32:08.392317Z",
+          "finished_at": "2026-12-12T11:47:10.395235Z"
+        },
+        "job": "2026-12-12__13-31-54"
+      },
+      {
+        "trial": "sigma67__ytmusicapi-909_interfac__qRyk92P",
+        "task": "sigma67__ytmusicapi-909_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 103,
+        "error_calls": 14,
+        "started_at": "2026-12-12T12:56:22.030755Z",
+        "finished_at": "2026-12-12T13:15:14.737107Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T12:56:35.782665Z",
+          "finished_at": "2026-12-12T13:13:37.837587Z"
+        },
+        "job": "2026-12-12__15-56-05"
+      }
+    ]
+  }
+}

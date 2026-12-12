@@ -1,0 +1,147 @@
+{
+    "schema_version": 1,
+    "id": "4fcbd5a3-a5d3-4baa-8b97-01511f13fdcf",
+    "task_name": "swe-rebench/pyinfra-dev__pyinfra-1679_interface",
+    "trial_name": "pyinfra-dev__pyinfra-1679_interf__L22RjVZ",
+    "trial_uri": "file:///home/ilillijuhar/projects/TRP/week-01/jobs/Best/2026-12-12__12-22-57/pyinfra-dev__pyinfra-1679_interf__L22RjVZ",
+    "task_id": {
+        "org": "swe-rebench",
+        "name": "pyinfra-dev__pyinfra-1679_interface",
+        "ref": "sha256:dca297528ebd09ef6ba00a5215a28dcc3d4721c93406a7d558ac5e58deefbe98"
+    },
+    "source": "swe-rebench/swe-rebench-leaderboard",
+    "task_checksum": "2a4a48d37133860ecbd3d6c907d526b0f308b73a72bfee561407ba170ecf6241",
+    "config": {
+        "schema_version": 1,
+        "task": {
+            "path": null,
+            "git_url": null,
+            "git_commit_id": null,
+            "name": "swe-rebench/pyinfra-dev__pyinfra-1679_interface",
+            "ref": "sha256:dca297528ebd09ef6ba00a5215a28dcc3d4721c93406a7d558ac5e58deefbe98",
+            "overwrite": false,
+            "download_dir": null,
+            "source": "swe-rebench/swe-rebench-leaderboard"
+        },
+        "trial_name": "pyinfra-dev__pyinfra-1679_interf__L22RjVZ",
+        "trials_dir": "jobs/Best/2026-12-12__12-22-57",
+        "install_only": false,
+        "timeout_multiplier": 1.0,
+        "agent_timeout_multiplier": null,
+        "verifier_timeout_multiplier": null,
+        "agent_setup_timeout_multiplier": 3.0,
+        "environment_build_timeout_multiplier": null,
+        "agent": {
+            "name": "harbor_ext.routed_pi:RoutedPi",
+            "import_path": null,
+            "model_name": "meta/muse-ember-1.1",
+            "base_url": null,
+            "model_api_key_name": null,
+            "model_api_format": null,
+            "skip_model_parsing": false,
+            "n_concurrent": null,
+            "concurrency_group": null,
+            "skills": [],
+            "override_timeout_sec": null,
+            "override_setup_timeout_sec": null,
+            "max_timeout_sec": null,
+            "resume_trajectory": false,
+            "load_trajectory": null,
+            "extra_allowed_hosts": [],
+            "kwargs": {
+                "version": "1.8.0",
+                "router": true,
+                "engine": "rules"
+            },
+            "mcp_servers": []
+        },
+        "user_agent": null,
+        "environment": {
+            "type": "podman",
+            "import_path": null,
+            "force_build": false,
+            "delete": true,
+            "stream": false,
+            "record": false,
+            "cpu_enforcement_policy": "auto",
+            "memory_enforcement_policy": "auto",
+            "override_cpus": null,
+            "override_memory_mb": null,
+            "override_storage_mb": null,
+            "override_gpus": null,
+            "override_tpu": null,
+            "mounts": null,
+            "extra_docker_compose": [],
+            "kwargs": {},
+            "extra_allowed_hosts": []
+        },
+        "verifier": {
+            "override_timeout_sec": null,
+            "max_timeout_sec": null,
+            "disable": false
+        },
+        "override_error_policy": {},
+        "artifacts": [],
+        "extra_instruction_paths": [],
+        "extra_instructions": [],
+        "job_id": "cc680eb9-9f58-4fde-b9fb-da242854fa06",
+        "source_trial": null
+    },
+    "agent_info": {
+        "name": "pi",
+        "version": "1.8.0",
+        "model_info": {
+            "name": "muse-ember-1.1",
+            "provider": "meta"
+        }
+    },
+    "agent_result": {
+        "n_input_tokens": 974469,
+        "n_cache_tokens": 891206,
+        "n_output_tokens": 34072,
+        "cost_usd": 0.028990441999999998,
+        "model_usage": {
+            "meta/muse-ember-1.1": {
+                "n_input_tokens": 905370,
+                "n_cache_tokens": 858556,
+                "n_output_tokens": 33999,
+                "cost_usd": 0.016893742
+            },
+            "google/gemini-3.5-flash-lite": {
+                "n_input_tokens": 69099,
+                "n_cache_tokens": 32650,
+                "n_output_tokens": 73,
+                "cost_usd": 0.012096699999999998
+            }
+        },
+        "rollout_details": null,
+        "metadata": null
+    },
+    "verifier_result": {
+        "rewards": {
+            "reward": 0.0
+        }
+    },
+    "verifier_environment_mode": "shared",
+    "exception_info": null,
+    "started_at": "2026-12-12T09:49:13.282462Z",
+    "finished_at": "2026-12-12T09:55:47.426018Z",
+    "environment_setup": {
+        "started_at": "2026-12-12T09:49:13.286122Z",
+        "finished_at": "2026-12-12T09:49:14.630955Z"
+    },
+    "agent_setup": {
+        "started_at": "2026-12-12T09:49:14.630979Z",
+        "finished_at": "2026-12-12T09:49:18.244321Z"
+    },
+    "agent_execution": {
+        "started_at": "2026-12-12T09:49:18.244579Z",
+        "finished_at": "2026-12-12T09:55:34.244071Z"
+    },
+    "verifier": {
+        "started_at": "2026-12-12T09:55:34.660372Z",
+        "finished_at": "2026-12-12T09:55:36.206711Z"
+    },
+    "step_results": null,
+    "reward_valid": true
+}

@@ -12,7 +12,9 @@ Sources, per configuration, per held-out id, from the attempt runs/<CFG>/index.j
     tiers, read 2026-12-12); actual spend was $0 (free tiers), see RESULTS.md.
   * split: cached input = cacheRead x cache price; uncached input = (input + cacheWrite) x input price;
     output = output x output price, per call (with any long-request price tiers).
-  * latency: durationMs of each assistant message (one LLM call), median over all calls.
+  * latency: durationMs of each successful assistant message (one LLM call), minus any time the pacer
+    (plugin/router/pacer.ts) held that request back: Pi starts its timer before the pacer runs.
+    Median over all calls.
   * wall time: Harbor's agent_execution start to finish, per task.
   * switches: changes of model between consecutive assistant messages of the main session.
 Also checks the three PREDICTIONS.md definitions (S1, S2, S3) and writes results/prediction_checks.json.
@@ -75,13 +77,23 @@ def ts(s):
     return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
 
 
+def pacer_waits(trial: Path) -> list[tuple[float, float]]:
+    """(end time, seconds) of every wait the pacer logged in this trial."""
+    return [(ts(r["ts"]).timestamp(), r["waited_ms"] / 1000)
+            for f in sorted((trial / "agent" / "pacer").glob("pacer-*.jsonl")) for r in read_jsonl(f)
+            if r.get("kind") == "wait"]
+
+
+RATE_RE = re.compile(r"\b429\b|rate.?limit|too many requests|RESOURCE_EXHAUSTED", re.I)
+
+
 def trial_figures(trial: Path) -> dict:
     calls, extra = [], []
     for f in sorted((trial / "agent" / "pi" / "sessions").glob("*.jsonl")):
         for e in read_jsonl(f):
             t = e.get("type")
             if t == "message" and (e.get("message") or {}).get("role") == "assistant":
-                calls.append(e["message"])
+                calls.append({**e["message"], "_entry_ts": ts(e["timestamp"]).timestamp() if e.get("timestamp") else None})
             elif t == "compaction" and e.get("usage"):
                 extra.append(("compaction", "compaction", e["usage"]))
             elif t == "usage" and e.get("usage"):
@@ -90,6 +102,7 @@ def trial_figures(trial: Path) -> dict:
     split = {"cached_input": 0.0, "uncached_input": 0.0, "output": 0.0}
     reported = 0.0
     lat, errors, err429 = [], 0, 0
+    waits = pacer_waits(trial)
     models_seq = []
 
     def add(model, u, source):
@@ -109,10 +122,12 @@ def trial_figures(trial: Path) -> dict:
     for m in calls:
         add(m.get("model"), m.get("usage") or {}, "main")
         if m.get("durationMs") is not None and m.get("stopReason") != "error":
-            lat.append(m["durationMs"] / 1000)
+            dur, end = m["durationMs"] / 1000, m.get("_entry_ts")
+            held = sum(w for t, w in waits if end is not None and end - dur - 1 <= t <= end + 0.5)
+            lat.append(max(0.0, dur - held))
         if m.get("stopReason") == "error":
             errors += 1
-            if "429" in str(m.get("errorMessage", "")) or "rate" in str(m.get("errorMessage", "")).lower():
+            if RATE_RE.search(str(m.get("errorMessage", ""))):
                 err429 += 1
         models_seq.append(m.get("model"))
     for kind, model, u in extra:
@@ -129,7 +144,7 @@ def trial_figures(trial: Path) -> dict:
     wall = (ts(ae.get("finished_at")) - ts(ae.get("started_at"))).total_seconds() if ae.get("started_at") and ae.get("finished_at") else None
     return {"tokens": tok, "split": split, "cost_split_total": sum(split.values()), "cost_reported": reported,
             "latencies": lat, "calls": len(calls), "extra_usage_records": len(extra), "errors": errors,
-            "errors_429": err429, "switches": switches, "wall_s": wall, "models": sorted(set(models_seq))}
+            "pacer_wait_s": sum(w for _, w in waits), "errors_429": err429, "switches": switches, "wall_s": wall, "models": sorted(set(models_seq))}
 
 
 def config_figures(cfg: str, ids: list[str]) -> dict:
@@ -163,6 +178,7 @@ def config_figures(cfg: str, ids: list[str]) -> dict:
         "llm_calls": sum(f["calls"] for f in tasks),
         "median_latency_s": st.median(lat) if lat else None,
         "median_wall_s": st.median(walls) if walls else None, "mean_wall_s": st.mean(walls) if walls else None,
+        "pacer_wait_s": sum(f["pacer_wait_s"] for f in tasks),
         "switches": sum(f["switches"] for f in tasks),
         "provider_errors": sum(f["errors"] for f in tasks), "attempts": sum(f["attempts"] for f in tasks),
         "per_task": per_task,
@@ -207,8 +223,9 @@ def table(figs: list[dict]) -> str:
         ("… uncached input", lambda f: fmt_usd((f["cost_per_passed_split_usd"] or {}).get("uncached_input"))),
         ("… output", lambda f: fmt_usd((f["cost_per_passed_split_usd"] or {}).get("output"))),
         ("Cache hit rate (cached / all input tokens)", lambda f: "–" if f["cache_hit_rate"] is None else f"{f['cache_hit_rate']:.1%}"),
-        ("Median latency per LLM call", lambda f: "–" if f["median_latency_s"] is None else f"{f['median_latency_s']:.1f} s"),
+        ("Median latency per LLM call (pacer waits removed)", lambda f: "–" if f["median_latency_s"] is None else f"{f['median_latency_s']:.1f} s"),
         ("Wall-clock time per task (median / mean)", lambda f: "–" if f["median_wall_s"] is None else f"{f['median_wall_s']/60:.1f} / {f['mean_wall_s']/60:.1f} min"),
+        ("… of which waiting for the free-tier limit, all tasks", lambda f: f"{f['pacer_wait_s']/60:.1f} min"),
         ("Model switches (all tasks)", lambda f: str(f["switches"])),
         ("LLM calls (all tasks)", lambda f: str(f["llm_calls"])),
         ("Provider errors / attempts", lambda f: f"{f['provider_errors']} / {f['attempts']}"),

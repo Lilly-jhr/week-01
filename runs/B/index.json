@@ -1,0 +1,132 @@
+{
+  "copier-org__copier-2646": {
+    "counted_trial": "copier-org__copier-2646__D8LEUqf",
+    "passed": true,
+    "reward": 1.0,
+    "attempts": [
+      {
+        "trial": "copier-org__copier-2646__D8LEUqf",
+        "task": "copier-org__copier-2646",
+        "reward": 1.0,
+        "passed": true,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 72,
+        "error_calls": 0,
+        "started_at": "2026-12-12T05:40:25.357643Z",
+        "finished_at": "2026-12-12T05:59:11.328818Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T05:40:30.406058Z",
+          "finished_at": "2026-12-12T05:58:38.050439Z"
+        },
+        "job": "2026-12-12__08-40-17"
+      }
+    ]
+  },
+  "nesquena__hermes-webui-330_interface": {
+    "counted_trial": "nesquena__hermes-webui-330_inter__h8dVSh5",
+    "passed": false,
+    "reward": 0.0,
+    "attempts": [
+      {
+        "trial": "nesquena__hermes-webui-330_inter__h8dVSh5",
+        "task": "nesquena__hermes-webui-330_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 92,
+        "error_calls": 0,
+        "started_at": "2026-12-12T06:36:27.262315Z",
+        "finished_at": "2026-12-12T06:49:21.361056Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T06:36:31.966566Z",
+          "finished_at": "2026-12-12T06:49:08.082331Z"
+        },
+        "job": "2026-12-12__08-40-17"
+      }
+    ]
+  },
+  "olofk__fusesoc-776_interface": {
+    "counted_trial": "olofk__fusesoc-776_interface__zqonMpX",
+    "passed": true,
+    "reward": 1.0,
+    "attempts": [
+      {
+        "trial": "olofk__fusesoc-776_interface__zqonMpX",
+        "task": "olofk__fusesoc-776_interface",
+        "reward": 1.0,
+        "passed": true,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 38,
+        "error_calls": 0,
+        "started_at": "2026-12-12T05:59:11.353979Z",
+        "finished_at": "2026-12-12T06:03:43.266098Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T05:59:15.772025Z",
+          "finished_at": "2026-12-12T06:03:29.382651Z"
+        },
+        "job": "2026-12-12__08-40-17"
+      }
+    ]
+  },
+  "pyinfra-dev__pyinfra-1679_interface": {
+    "counted_trial": "pyinfra-dev__pyinfra-1679_interf__NA7iaxj",
+    "passed": true,
+    "reward": 1.0,
+    "attempts": [
+      {
+        "trial": "pyinfra-dev__pyinfra-1679_interf__NA7iaxj",
+        "task": "pyinfra-dev__pyinfra-1679_interface",
+        "reward": 1.0,
+        "passed": true,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 38,
+        "error_calls": 0,
+        "started_at": "2026-12-12T06:03:43.276654Z",
+        "finished_at": "2026-12-12T06:08:58.296676Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T06:03:47.777276Z",
+          "finished_at": "2026-12-12T06:08:45.724790Z"
+        },
+        "job": "2026-12-12__08-40-17"
+      }
+    ]
+  },
+  "sigma67__ytmusicapi-909_interface": {
+    "counted_trial": "sigma67__ytmusicapi-909_interfac__dJhnfrT",
+    "passed": false,
+    "reward": 0.0,
+    "attempts": [
+      {
+        "trial": "sigma67__ytmusicapi-909_interfac__dJhnfrT",
+        "task": "sigma67__ytmusicapi-909_interface",
+        "reward": 0.0,
+        "passed": false,
+        "infra_error": false,
+        "ended_on_provider_limit": false,
+        "interrupted_by_our_machine": null,
+        "exception": null,
+        "assistant_calls": 103,
+        "error_calls": 1,
+        "started_at": "2026-12-12T06:08:58.304861Z",
+        "finished_at": "2026-12-12T06:36:27.247931Z",
+        "agent_execution": {
+          "started_at": "2026-12-12T06:09:02.681474Z",
+          "finished_at": "2026-12-12T06:35:08.632151Z"
+        },
+        "job": "2026-12-12__08-40-17"
+      }
+    ]
+  }
+}

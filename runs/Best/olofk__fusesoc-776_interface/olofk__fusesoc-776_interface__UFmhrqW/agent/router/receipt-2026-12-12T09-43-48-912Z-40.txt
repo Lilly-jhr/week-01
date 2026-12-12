@@ -1,0 +1,3 @@
+Router receipt: $0.0331 total (meta/muse-ember-1.1 36 calls $0.0123; google/gemini-3.5-flash-lite 11 calls $0.0208)
+cache hit 87.2%, 6 model switches, 1 effort changes, 7 provider errors
+pinned to A's model: ~$0.1071 (ESTIMATE, same tokens at A's prices)

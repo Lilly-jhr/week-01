@@ -14,6 +14,10 @@ switch-cost model.
 | [E4a](E4a-compact-midrun-abort/) | Extension-triggered compaction mid-run | Aborts the in-flight turn. Pi still exits 0 |
 | [E5](E5-cache-ttl/) | How long does the cache stay warm? | It depends on the model: qwen3.7-flash is warm at 184 s and cold at 214 s; deepseek-v4-pro-0813 is still warm at 905 s. The TTL must be per model |
 | [E6](E6-provider-error/) | Provider error seen by a harness | Exit 0, `stopReason: error`, 0 tokens. Must be classed as an infrastructure error |
+| [E7](E7-thinking-per-model/) | Does the new model see the old one's thinking? | No. Pi sends thinking blocks back only to the model that wrote them |
+| [E8](E8-subtask/) | Does a sub-task run in a fresh context with only a spec? (Meta Ember) | Yes. The child starts cold and its cost is added to the parent receipt |
+| [E9](E9-judge-engine/) | Does the second engine work on Meta Ember? | Not at first: its answer was cut off at 120 tokens, so the policy ignored it. Fixed |
+| [E10](E10-reference-check/) | Can the two held-out tasks that everyone failed be passed? | hermes-webui-330 yes; ytmusicapi-909 no: one test needs live data that has changed |
 
 How to run them:
 - **Scripts:** `run_probe.sh` (Pi experiments) and `summarize.py` (per-call table), plus the direct-API scripts inside E0 and E5.

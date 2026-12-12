@@ -1,0 +1,5 @@
+{"ts":"2026-12-12T09:57:18.488Z","kind":"pacer_start","limits_file":"/opt/router/pi-config/rate-limits.json","load_error":null,"resume":false,"models":["google/gemini-3.5-flash-lite","google/gemini-3.8-flash","google/gemini-4-hydrogen","meta/muse-ember-1.1"]}
+{"ts":"2026-12-12T09:57:29.032Z","kind":"pacer_summary","waits":0,"total_wait_ms":0,"resumes":0}
+{"ts":"2026-12-12T09:57:41.537Z","kind":"pacer_summary","waits":0,"total_wait_ms":0,"resumes":0}
+{"ts":"2026-12-12T09:57:56.064Z","kind":"pacer_summary","waits":0,"total_wait_ms":0,"resumes":0}
+{"ts":"2026-12-12T09:58:14.568Z","kind":"pacer_summary","waits":0,"total_wait_ms":0,"resumes":0}

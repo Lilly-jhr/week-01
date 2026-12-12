@@ -28,6 +28,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT_RE = re.compile(r"\b429\b|insufficient_quota|quota exceeded|exceeded your current quota|free quota has been exhausted|rate.?limit", re.I)
+_IP = ROOT / "results" / "interrupted_attempts.json"
+INTERRUPTED = json.loads(_IP.read_text()) if _IP.exists() else {}
 TASK_RE = re.compile(r"[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+-[0-9]+(?:_[a-z]+)?")
 
 
@@ -73,6 +75,10 @@ def classify(trial: Path) -> dict:
     last = msgs[-1] if msgs else {}
     limit_end = last.get("stopReason") == "error" and bool(LIMIT_RE.search(last.get("errorMessage") or ""))
     infra = (exc is not None and not ok_calls) or (msgs and not ok_calls) or (not msgs and exc is not None) or limit_end
+    # Runs cut short by our own machine (sleep, network down) are named one by one, with the reason,
+    # in results/interrupted_attempts.json: no pattern can tell them from other errors safely.
+    interrupted = INTERRUPTED.get(trial.name)
+    infra = infra or interrupted is not None
     reward = reward_of(result)
     return {
         "trial": trial.name,
@@ -81,6 +87,7 @@ def classify(trial: Path) -> dict:
         "passed": reward is not None and reward >= 1.0,
         "infra_error": bool(infra),
         "ended_on_provider_limit": limit_end,
+        "interrupted_by_our_machine": interrupted,
         "exception": (exc or {}).get("exception_type") if isinstance(exc, dict) else None,
         "assistant_calls": len(msgs),
         "error_calls": len(msgs) - len(ok_calls),
@@ -88,6 +95,26 @@ def classify(trial: Path) -> dict:
         "finished_at": result.get("finished_at"),
         "agent_execution": result.get("agent_execution"),
     }
+
+
+def secrets() -> list[tuple[str, bytes]]:
+    """Key values from .env. An agent can print its environment, and that lands in the session file."""
+    env = ROOT / ".env"
+    found = re.findall(r"^\s*([A-Z0-9_]+)\s*=\s*([^\s#]+)", env.read_text(), re.M) if env.exists() else []
+    return [(k, v.strip("\"'").encode()) for k, v in found if len(v) > 12]
+
+
+def redact(dest: Path):
+    """Replace every known key value in the copied files. The originals stay in jobs/, which git ignores."""
+    for f in dest.rglob("*"):
+        if not f.is_file():
+            continue
+        old = new = f.read_bytes()
+        for name, value in secrets():
+            new = new.replace(value, f"[REDACTED {name}]".encode())
+        if new != old:
+            f.write_bytes(new)
+            print(f"redacted a key in {f.relative_to(dest.parents[2])}")
 
 
 def copy_trial(trial: Path, dest: Path):
@@ -102,6 +129,7 @@ def copy_trial(trial: Path, dest: Path):
     if (trial / "agent" / "pi.txt").exists():
         (dest / "agent").mkdir(exist_ok=True)
         shutil.copy2(trial / "agent" / "pi.txt", dest / "agent" / "pi.txt")
+    redact(dest)
 
 
 def main():

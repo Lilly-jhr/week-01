@@ -410,7 +410,7 @@ export default function router(pi: ExtensionAPI) {
       const n = Math.max(1, parseInt(a || "5", 10) || 5);
       const lines = S.decisions.slice(-n).map((d: any) => {
         const r = d.rec, e = r.estimate;
-        const cost = e?.switch ? `stay ~$${e.stay.usd.toFixed(4)} vs switch ~$${e.switch.usd.toFixed(4)}` : `next call ~$${e?.stay?.usd?.toFixed(4)}`;
+        const cost = e?.switch ? `stay ~$${e.stay.usd.toFixed(4)} vs switch ~$${e.switch.usd.toFixed(4)}` : e?.stay ? `next call ~$${e.stay.usd.toFixed(4)}` : "not priced: provider error";
         return `call ${r.call}: ${r.to.model} (${r.to.effort}) — ${r.rule}: ${r.reason} [${cost}]`;
       });
       ctx.ui.notify(lines.length ? lines.join("\n") : "No routing decisions yet.", "info");
