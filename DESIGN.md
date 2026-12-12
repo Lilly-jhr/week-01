@@ -64,6 +64,6 @@ The plugin never triggers, blocks or edits compaction. On `session_compact` it m
 
 ## 7. What the engineer sees and controls
 
-`/route [N]` explains the last N decisions. A receipt at task end shows the model mix, cost, cache hit rate, switches and an ESTIMATE of the cost pinned to A. `/route off`, `--route-off` or `ROUTER_OFF=1` returns Pi to A's model. A policy file with a missing or misspelt key means no routing, never a guessed value.
+`/route [N]` explains the last N decisions. A receipt at task end shows the model mix, cost, cache hit rate, switches and an ESTIMATE of the cost pinned to A. `/route off`, `--route-off` or `ROUTER_OFF=1` returns Pi to A's model. A policy file with a missing or misspelt key means no routing, never a guessed value. A separate extension, `guard.ts` (added after the held-out runs), hides provider keys from the agent's shell and blanks them in tool results; it edits results before they enter the session, never a request.
 
 **Changes since the interim:** decisions moved from `message_end` to `turn_end`, so they see the tool results; the "cheap moment" for a step down is computed as payback, not a fixed list; sub-tasks run one at a time. On 12 Dec the pool, quota failover, placeholder and pacer changed (POLICY.md changelog).

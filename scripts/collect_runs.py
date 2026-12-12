@@ -122,7 +122,7 @@ def copy_trial(trial: Path, dest: Path):
     for name in ["result.json", "config.json"]:
         if (trial / name).exists():
             shutil.copy2(trial / name, dest / name)
-    for sub in ["agent/pi/sessions", "agent/router", "agent/pacer", "verifier"]:
+    for sub in ["agent/pi/sessions", "agent/router", "agent/pacer", "agent/guard", "verifier"]:
         src = trial / sub
         if src.exists():
             shutil.copytree(src, dest / sub, dirs_exist_ok=True)

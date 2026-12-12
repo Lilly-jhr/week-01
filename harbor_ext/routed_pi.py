@@ -116,7 +116,9 @@ class RoutedPi(Pi):
             filename="models.json",
         )
 
-        # Every configuration loads the pacer (plugin/router/pacer.ts): it keeps Pi inside the free
+        # Every configuration loads the guard first (plugin/router/guard.ts): it keeps the keys out of the
+        # agent's shell and out of tool output. It was added after the held-out runs.
+        # Every configuration also loads the pacer (plugin/router/pacer.ts): it keeps Pi inside the free
         # tier's per-minute limits and never changes a request. Only Best also loads the router.
         await self.exec_as_root(environment, command=f"mkdir -p {REMOTE_ROUTER}/plugin {REMOTE_ROUTER}/pi-config")
         await environment.upload_dir(REPO / "plugin" / "router", (REMOTE_ROUTER / "plugin" / "router").as_posix())
@@ -124,7 +126,8 @@ class RoutedPi(Pi):
         env["PACER_LIMITS"] = (REMOTE_ROUTER / "pi-config" / "rate-limits.json").as_posix()
         env["PACER_TRACE_DIR"] = (self.environment_logs_dir / "pacer").as_posix()
         env["PACER_RESUME"] = "0" if self._router else "1"  # in Best the router's R-FAILOVER resumes
-        extension_args = f"--extension {shlex.quote((REMOTE_ROUTER / 'plugin/router/pacer.ts').as_posix())} "
+        env["GUARD_TRACE_DIR"] = (self.environment_logs_dir / "guard").as_posix()
+        extension_args = "".join(f"--extension {shlex.quote((REMOTE_ROUTER / 'plugin/router' / f).as_posix())} " for f in ("guard.ts", "pacer.ts"))
         if self._router:
             await environment.upload_dir(REPO / "policy", (REMOTE_ROUTER / "policy").as_posix())
             extension_args += f"--extension {shlex.quote((REMOTE_ROUTER / 'plugin/router/index.ts').as_posix())} "

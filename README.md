@@ -15,7 +15,7 @@ decision traces, and one command switches it off. It is evaluated on SWE-rebench
 | [FAILURES.md](FAILURES.md), [PREDICTIONS.md](PREDICTIONS.md) | What went wrong, scored against the interim predictions |
 | [CLAIMS.md](CLAIMS.md), [KNOWN_GAPS.md](KNOWN_GAPS.md) | What we claim, how sure we are, and what we know is missing |
 | [MEMO.md](MEMO.md) | One page for Copperline's VP of Engineering |
-| [experiments/](experiments/) | E0–E10: observations of the providers and of Pi, a sub-task run, the second engine, and a check of two held-out tasks with the reference solution |
+| [experiments/](experiments/) | E0–E11: observations of the providers and of Pi, a sub-task run, the second engine, the key guard, and a check of two held-out tasks with the reference solution |
 | [interim/](interim/) | The Sim Hours world and scenarios (interim submission) and the feedback on them |
 
 ## Versions
@@ -66,6 +66,16 @@ scripts/run_config.sh A|B|Best <ids-file> [jobs-dir] [n-concurrent]     # e.g. s
   - `python3 scripts/check_estimates.py --write` compares the router's estimates with reported usage;
   - `python3 scripts/brier.py` scores the predictions.
 
+## Keeping keys safe
+
+Two guards, both added after the held-out runs (why: FAILURES.md, "Failures around the plugin"):
+
+- **While the agent runs:** [`plugin/router/guard.ts`](plugin/router/guard.ts) loads with the plugin, in every configuration and in sub-tasks.
+  - Shell commands run without any variable whose name looks like a key, token, secret or password. Pi keeps them for its own API calls.
+  - Reading `.env`, private keys or a process's environment is blocked, and the agent is told why.
+  - A key that still appears in a tool's output is replaced with `[REDACTED name]` before the session or a model sees it.
+- **Before a commit or push:** `git config core.hooksPath .githooks` (once per clone) turns on [`scripts/check_secrets.py`](scripts/check_secrets.py). It refuses a commit or push that contains a value from `.env`, text shaped like a real key, or a private file. `python3 scripts/check_secrets.py` checks the whole repository.
+
 ## Using it
 
 - **`/route [N]`** explains the last N decisions in plain words: model, rule, and the stay vs switch estimate.
@@ -88,7 +98,8 @@ The tests cover:
 - the kill switch;
 - step-up, step-down and gate rules;
 - the signals;
-- the second engine failing safely on an unusable answer.
+- the second engine failing safely on an unusable answer;
+- the key guard: what it hides, blocks and leaves alone.
 
 ## Credits and what is ours
 

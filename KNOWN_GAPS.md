@@ -46,7 +46,7 @@ Everything we know is missing, weak or simplified. The router is plugin version 
     - The model decides whether to call it, and in the held-out runs it never did. Level-2 routing is demonstrated only on the fixture (`experiments/E8-subtask`), where the prompt told the agent to use it.
 11. **The `llm-judge` engine was not run on the held-out tasks.**
     - It was run on the fixture only: once on the old pool, where it stepped up and exposed a bug (fixed in commit e1724dc), and on the new pool in `experiments/E9-judge-engine`.
-    - On the new pool it first gave no usable advice at all (FAILURES.md, F7). We fixed that after the held-out runs, so the plugin differs from tag `heldout-freeze-1.1.0` in `src/engines/llm-judge.ts`, its test, and one line of `index.ts` that is display only (`/route` printed `$undefined` for a failover, which has no estimate).
+    - On the new pool it first gave no usable advice at all (FAILURES.md, F7). We fixed that after the held-out runs, so the plugin differs from tag `heldout-freeze-1.1.0` in `src/engines/llm-judge.ts`, its test, one line of `index.ts` that is display only (`/route` printed `$undefined` for a failover, which has no estimate), and the key guard (gap 24): `guard.ts`, `src/secrets.ts`, one line in `src/subtask.ts` and its loading in `harbor_ext/routed_pi.py`. No routing rule changed.
     - Best uses the `rules` engine, so any claim about the judge's quality would be unsupported, and we make none.
 12. **The effort lever is not verified as a quality lever.**
     - E2 showed that changing thinking keeps the cache on Model Studio. We did not repeat it on Meta or Google.
@@ -94,9 +94,11 @@ Everything we know is missing, weak or simplified. The router is plugin version 
     - **The rerun rule treats two kinds of outage differently.** A's hermes-webui run ended on Google's own overload errors (503) and counts as a failure. Best's hermes-webui run ended when our network dropped and was rerun. Both follow the rule as written before those runs, but Best got another try and A did not. Best failed again, so no result depends on it.
 23. **One held-out task could not be passed on the day.** ytmusicapi-909 needs a test that reads live data from YouTube Music, and the reference solution fails it too (`experiments/E10-reference-check`). In practice the comparison rests on four tasks.
 
-24. **The agent can read the provider keys.**
-    - Pi runs shell commands in the same container that holds the keys, and nothing in the router prevents a command from printing them. In Best's hermes-webui run a failing test printed its environment, so one key entered the session and was sent to the model providers with the history.
-    - `scripts/collect_runs.py` now replaces known key values in everything it copies to `runs/`. That protects the repository, not the key. For real use, keys should stay in a proxy outside the container.
+24. **The held-out runs had no protection for the provider keys, and the guard we added later has limits.**
+    - Pi runs shell commands in the same container that holds the keys. In Best's hermes-webui run a failing test printed its environment, so one key entered the session and was sent to the model providers with the history.
+    - We then added a key guard (`plugin/router/guard.ts`). It was tested on the fixture (`experiments/E11-key-guard`) and on one tuning task through Harbor, not on the held-out tasks.
+    - It does not stop a command that reaches a secret by an indirect path and encodes it or sends it out itself. For real use, keys should stay in a proxy outside the container.
+    - It recognises secrets by variable name, file name or key format. A secret that matches none of these passes through.
 
 ## Interim material
 

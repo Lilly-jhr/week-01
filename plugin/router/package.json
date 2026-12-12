@@ -7,6 +7,7 @@
   "license": "MIT",
   "pi": {
     "extensions": [
+      "./guard.ts",
       "./pacer.ts",
       "./index.ts"
     ]

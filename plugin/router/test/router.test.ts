@@ -11,6 +11,7 @@ import { decide, errorKind, failoverTier } from "../src/decide.ts";
 import { Signals } from "../src/signals.ts";
 import { rulesEngine } from "../src/engines/rules.ts";
 import { makeJudgeEngine } from "../src/engines/llm-judge.ts";
+import { blockedReason, redact, scrubEnv, secretsFrom } from "../src/secrets.ts";
 import type { Advice, Features } from "../src/engines/types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -244,4 +245,22 @@ test("llm-judge: an empty or cut-off answer gives confidence 0 but is still bill
     assert.equal(good.tier, 1); assert.equal(good.confidence, 0.9);
     assert.ok(maxTokens >= 1000);
   } finally { srv.close(); }
+});
+
+test("key guard: shell environment, secret files and tool output", () => {
+  const env = { GEMINI_API_KEY: "AQ.notARealKey-0123456789", GITHUB_TOKEN: "t".repeat(20), PATH: "/bin", MONKEY: "banana", KEYBOARD_LAYOUT: "us-international", DB_PASSWORD: "short" };
+  assert.deepEqual(Object.keys(scrubEnv(env)), ["PATH", "MONKEY", "KEYBOARD_LAYOUT"]);
+  const S = secretsFrom(env), found = new Set<string>();
+  const out = redact(`environ({'GEMINI_API_KEY': '${env.GEMINI_API_KEY}'}) ${Buffer.from(env.GEMINI_API_KEY).toString("base64")} short`, S, found);
+  assert.ok(!out.includes("notARealKey") && !out.includes(Buffer.from(env.GEMINI_API_KEY).toString("base64").slice(0, 20)));
+  assert.ok(out.includes("short"), "short values are left alone");
+  assert.deepEqual([...found], ["GEMINI_API_KEY"]);
+  assert.equal(redact("ghp_" + "a1".repeat(18), []), "[REDACTED GitHub token]");
+  assert.equal(redact("api_key = 'sk-test-key-123'", []), "api_key = 'sk-test-key-123'", "dummy keys in tests stay");
+  for (const [tool, input] of [["read", { path: ".env" }], ["read", { path: "/app/.env.local" }], ["bash", { command: "cat .env | head" }],
+    ["bash", { command: "tr '\\0' '\\n' < /proc/1/environ" }], ["read", { path: "/root/.ssh/config" }], ["bash", { command: "cat ~/.aws/credentials" }]] as const)
+    assert.ok(blockedReason(tool, input), `${tool} ${JSON.stringify(input)} must be blocked`);
+  for (const [tool, input] of [["read", { path: ".env.example" }], ["bash", { command: "grep -rn 'process.env' src" }], ["bash", { command: "python -m pytest tests/test_env.py" }],
+    ["read", { path: "src/environment.py" }], ["bash", { command: "ls; cat docs/ssh.md" }]] as const)
+    assert.equal(blockedReason(tool, input), null, `${tool} ${JSON.stringify(input)} must be allowed`);
 });

@@ -56,7 +56,7 @@ export async function runSubtask(opts: {
     const text = specText(opts.spec);
     const [provider, ...rest] = opts.startModel.split("/");
     const args = ["--mode", "json", "-p", "--no-session", "--provider", provider, "--model", rest.join("/"),
-      "--thinking", opts.startEffort, "-e", opts.extensionPath, text];
+      "--thinking", opts.startEffort, ...(process.env.ROUTER_GUARD_PATH ? ["-e", process.env.ROUTER_GUARD_PATH] : []), "-e", opts.extensionPath, text];
     const script = process.argv[1];
     const cmd = script && existsSync(script) ? process.execPath : "pi";
     const fullArgs = cmd === "pi" ? args : [script, ...args];

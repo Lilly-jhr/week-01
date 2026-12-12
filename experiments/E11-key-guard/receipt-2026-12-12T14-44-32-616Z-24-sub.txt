@@ -1,0 +1,3 @@
+Router receipt: $0.0005 total (meta/muse-ember-1.1 3 calls $0.0005)
+cache hit 0.0%, 0 model switches, 0 effort changes, 0 provider errors
+pinned to A's model: ~$0.0024 (ESTIMATE, same tokens at A's prices)

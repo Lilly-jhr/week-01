@@ -115,5 +115,5 @@ These were not routing failures. RESULTS.md ("Rerun rule") lists every attempt t
 
 - The free quota of our first model pool ran out, and then a 20-requests-a-day limit stopped the first version of A.
 - The laptop slept during one A run, and its network failed during four Best attempts.
-- In Best's hermes-webui run, a failing test printed its environment, including our Gemini key, into the session. We removed it from `runs/` and will replace the key (KNOWN_GAPS.md, gap 24).
+- In Best's hermes-webui run, a failing test printed its environment, including our Gemini key, into the session. We removed it from `runs/` and will replace the key. We then added a guard that hides keys from the agent's shell and blanks them in tool output (`experiments/E11-key-guard`; its limits are in KNOWN_GAPS.md, gap 24).
 - Before the held-out runs, Gemini rejected our first switch with HTTP 400 because earlier tool calls had no thought signature. Pi sends a signature only to the model that wrote it. The router now adds Google's documented placeholder.

@@ -18,6 +18,7 @@ switch-cost model.
 | [E8](E8-subtask/) | Does a sub-task run in a fresh context with only a spec? (Meta Ember) | Yes. The child starts cold and its cost is added to the parent receipt |
 | [E9](E9-judge-engine/) | Does the second engine work on Meta Ember? | Not at first: its answer was cut off at 120 tokens, so the policy ignored it. Fixed |
 | [E10](E10-reference-check/) | Can the two held-out tasks that everyone failed be passed? | hermes-webui-330 yes; ytmusicapi-909 no: one test needs live data that has changed |
+| [E11](E11-key-guard/) | Does the key guard keep a planted key from the agent? | Yes, in the shell, in a secret file, in a normal file and in a sub-task |
 
 How to run them:
 - **Scripts:** `run_probe.sh` (Pi experiments) and `summarize.py` (per-call table), plus the direct-API scripts inside E0 and E5.

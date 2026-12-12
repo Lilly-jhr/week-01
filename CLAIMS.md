@@ -31,6 +31,7 @@ Each claim has a confidence, the file that supports it, and the point where it s
 | C14 | Both engines run with the same policy file | **High** | Unit test; `experiments/E9-judge-engine/` | It says nothing about the quality of the judge's advice |
 | C15 | Sub-task routing works: the child sees only its spec, starts cold, and is billed to the parent | **Medium** | `experiments/E8-subtask/`, one fixture run | The agent never used it in the held-out runs, so we have no evidence that it helps |
 | C16 | A compaction is treated as a cache reset | **Medium** | Unit test; `experiments/E4-compaction/` | It never occurred in a held-out run |
+| C17 | The key guard keeps a key in the environment, in `.env` or in a file's text out of the session and the model's input | **Medium** | `experiments/E11-key-guard/`; unit test | Added after the held-out runs. A command that encodes a key it found indirectly gets past it (gap 24) |
 
 ## Our weakest claim
 
