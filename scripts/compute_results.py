@@ -8,10 +8,10 @@ Sources, per configuration, per held-out id, from the attempt runs/<CFG>/index.j
   * pass/fail: Harbor's verifier reward in result.json (1.0 = pass)
   * tokens and cost: Pi's session file, i.e. the provider's own usage object on every assistant
     message, plus compaction summaries and `usage` entries (router sub-tasks and judge calls, added
-    with pi.appendUsage). Costs are at Model Studio list prices (pi-config/models.json = policy.yaml),
-    which is what Pi's usage.cost.total reports; see RESULTS.md for what was actually billed.
+    with pi.appendUsage). Costs are reference costs at published list prices (policy/policy.yaml
+    tiers, read 2026-12-12); actual spend was $0 (free tiers), see RESULTS.md.
   * split: cached input = cacheRead x cache price; uncached input = (input + cacheWrite) x input price;
-    output = output x output price, per call, with qwen3.7-flash's long-request price tiers.
+    output = output x output price, per call (with any long-request price tiers).
   * latency: durationMs of each assistant message (one LLM call), median over all calls.
   * wall time: Harbor's agent_execution start to finish, per task.
   * switches: changes of model between consecutive assistant messages of the main session.
@@ -34,8 +34,18 @@ TRACES = ROOT / "traces"
 
 
 def load_prices():
-    models = json.loads((ROOT / "pi-config" / "models.json").read_text())["providers"]["modelstudio"]["models"]
-    return {m["id"]: m["cost"] for m in models}
+    """List prices by model id: every provider in pi-config/models.json, plus Pi's built-in google
+    models, whose prices are written in policy/policy.yaml (the policy is the source of truth)."""
+    import yaml
+    out = {}
+    for prov in json.loads((ROOT / "pi-config" / "models.json").read_text())["providers"].values():
+        for m in prov["models"]:
+            out[m["id"]] = m["cost"]
+    for t in yaml.safe_load((ROOT / "policy" / "policy.yaml").read_text())["tiers"]:
+        pr = t["price"]
+        out[t["model"].split("/", 1)[1]] = {"input": pr["input"], "output": pr["output"],
+                                            "cacheRead": pr["cache_read"], "cacheWrite": pr["cache_write"]}
+    return out
 
 
 PRICES = load_prices()

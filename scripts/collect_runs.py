@@ -27,6 +27,7 @@ import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+LIMIT_RE = re.compile(r"\b429\b|insufficient_quota|quota exceeded|exceeded your current quota|free quota has been exhausted|rate.?limit", re.I)
 TASK_RE = re.compile(r"[A-Za-z0-9_.-]+__[A-Za-z0-9_.-]+-[0-9]+(?:_[a-z]+)?")
 
 
@@ -67,7 +68,11 @@ def classify(trial: Path) -> dict:
     msgs = assistant_messages(sessions)
     ok_calls = [m for m in msgs if m.get("stopReason") != "error"]
     exc = result.get("exception_info")
-    infra = (exc is not None and not ok_calls) or (msgs and not ok_calls) or (not msgs and exc is not None)
+    # A run that ENDS on a provider quota/limit error did not get to finish the task: count it as an
+    # infra error (rerun under the same rule for every configuration), like a run with no good call.
+    last = msgs[-1] if msgs else {}
+    limit_end = last.get("stopReason") == "error" and bool(LIMIT_RE.search(last.get("errorMessage") or ""))
+    infra = (exc is not None and not ok_calls) or (msgs and not ok_calls) or (not msgs and exc is not None) or limit_end
     reward = reward_of(result)
     return {
         "trial": trial.name,
@@ -75,6 +80,7 @@ def classify(trial: Path) -> dict:
         "reward": reward,
         "passed": reward is not None and reward >= 1.0,
         "infra_error": bool(infra),
+        "ended_on_provider_limit": limit_end,
         "exception": (exc or {}).get("exception_type") if isinstance(exc, dict) else None,
         "assistant_calls": len(msgs),
         "error_calls": len(msgs) - len(ok_calls),

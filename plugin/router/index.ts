@@ -8,7 +8,8 @@
  * next call (E3; every decision record also checks it: `applied`).
  * Level 2, per sub-task: the `subtask` tool (src/subtask.ts).
  *
- * It never rewrites a request or a message: no before_provider_request or context handler. Pi's own
+ * It never rewrites a message. Its one before_provider_request handler only adds Google's documented
+ * placeholder thought signature to Gemini tool-call parts that have none (see below). Pi's own
  * context management and compaction are left alone; a compaction is treated as a cache reset.
  *
  * Config (environment only; swapping the engine changes no policy):
@@ -31,6 +32,7 @@ import type { Advice, Engine, Features } from "./src/engines/types.ts";
 import { Ledger, receiptText } from "./src/receipt.ts";
 import { runSubtask } from "./src/subtask.ts";
 
+const GEMINI_PLACEHOLDER_SIGNATURE = "skip_thought_signature_validator";
 const HERE = (() => { try { return dirname(fileURLToPath(import.meta.url)); } catch { return process.env.ROUTER_HOME ?? process.cwd(); } })();
 const PLUGIN_VERSION = (() => { try { return JSON.parse(readFileSync(join(HERE, "package.json"), "utf8")).version; } catch { return "unknown"; } })();
 
@@ -65,6 +67,7 @@ export default function router(pi: ExtensionAPI) {
 
   const nTiers = policy?.tiers.length ?? 0;
   const S = {
+    placeholderSignatures: 0, // Gemini tool-call parts given Google's placeholder thought signature
     blockedUntil: [] as number[], // per tier: skip until this time (ms) after a quota error (R-FAILOVER)
     off: !!policyError || env.ROUTER_OFF === "1",
     started: false,
@@ -211,6 +214,7 @@ export default function router(pi: ExtensionAPI) {
       kind: "decision", decision_id: `${runId}#${S.seq}`, call: S.call + 1, trigger: kind,
       engine: { name: kind === "start" ? "none" : engine.name, inputs: f, output: advice },
       rule: d.rule, reason: d.reason, fired_stepup: d.fired_stepup, blocked_by: d.blocked_by,
+      gemini_placeholder_signatures: S.placeholderSignatures,
       candidate_tier: policy.tiers[d.candidate_tier]?.name,
       from, to: { tier: policy.tiers[d.tier].name, model: policy.tiers[d.tier].model, effort: d.effort },
       switched, effort_changed: effortChanged, applied_ok: res.ok, apply_error: res.error ?? null,
@@ -347,6 +351,26 @@ export default function router(pi: ExtensionAPI) {
       a + Math.round(JSON.stringify(r.content ?? "").length / 4), 0);
     if (m?.role === "assistant" && m.stopReason === "toolUse") await route(ctx, "turn");
     return undefined;
+  });
+
+  /**
+   * Gemini 3+ rejects a request whose tool calls lack a thought signature (HTTP 400). Pi 1.8.0 sends a
+   * signature back only to the model that wrote it, so after any switch to a Gemini model the earlier
+   * tool calls have none. Google documents a placeholder signature for history from another model
+   * (aistudio.google.com/docs/thought-signatures). We add it to those parts and change nothing else.
+   * Seen in the Best smoke trial of 12 Dec: Ember -> gemini-3.8-flash failed on its first call.
+   */
+  pi.on("before_provider_request", (event) => {
+    const p: any = event.payload;
+    if (!p || !Array.isArray(p.contents)) return undefined; // not a Google generateContent request
+    let n = 0;
+    for (const c of p.contents) {
+      if (c?.role !== "model" || !Array.isArray(c.parts)) continue;
+      for (const part of c.parts) if (part?.functionCall && !part.thoughtSignature) { part.thoughtSignature = GEMINI_PLACEHOLDER_SIGNATURE; n++; }
+    }
+    if (!n) return undefined;
+    S.placeholderSignatures += n;
+    return p;
   });
 
   pi.on("session_compact", async (event) => {
