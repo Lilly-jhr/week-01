@@ -15,8 +15,11 @@ import type { Advice, Features } from "../src/engines/types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const POLICY_PATH = join(HERE, "..", "..", "..", "policy", "policy.yaml");
-const raw = () => parse(readFileSync(POLICY_PATH, "utf8"));
-const P: Policy = loadPolicy(POLICY_PATH);
+const LIVE: Policy = loadPolicy(POLICY_PATH);
+// Decision-logic tests use the live policy's rules with a fixed three-tier pool (test/fixture-tiers.yaml),
+// so they test the logic, not the size of the current pool.
+const raw = () => ({ ...parse(readFileSync(POLICY_PATH, "utf8")), tiers: parse(readFileSync(join(HERE, "fixture-tiers.yaml"), "utf8")).tiers });
+const P: Policy = validatePolicy(raw());
 
 const F = (over: Partial<Features> = {}): Features => ({
   call: 10, tier: 0, n_tiers: 3, effort: "medium", prompt_tokens: 20000, test_fail_streak: 0, last_test: null,
@@ -32,7 +35,13 @@ const est = (from: number, now = Date.now(), cache = warmCache(now)) => (to: num
 const stay = (tier: number): Advice => ({ engine: "test", tier, effort: null, confidence: 0.9, rationale: "test" });
 
 test("policy.yaml loads and validates", () => {
-  assert.equal(P.version, "1.1.0");
+  assert.equal(LIVE.version, "1.1.0");
+  assert.deepEqual(LIVE.tiers.map((t) => t.model), ["meta/muse-ember-1.1", "google/gemini-3.5-flash-lite"]);
+  assert.equal(LIVE.floor_tier, 1);
+  assert.equal(LIVE.tiers[LIVE.off_tier].model, "google/gemini-3.5-flash-lite", "R-OFF pins configuration A's model");
+  // the brief's rule: A costs at least 3x B on input and on output
+  const [b, a] = [LIVE.tiers[0].price, LIVE.tiers[LIVE.off_tier].price];
+  assert.ok(a.input / b.input >= 3 && a.output / b.output >= 3);
   assert.deepEqual(P.tiers.map((t) => t.name), ["economy", "standard", "frontier"]);
   assert.equal(P.floor_tier, 2);
 });

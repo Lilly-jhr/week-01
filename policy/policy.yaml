@@ -14,25 +14,24 @@ owner: Developer Tooling team. Changes need a pull request; the floors section a
 # ── Models the router may use, cheapest first ────────────────────────────────────────────────
 # Prices: USD per million tokens, published list prices read on 2026-12-12
 # (dev.meta.ai/docs/pricing-rate-limits and aistudio.google.com/docs/pricing). We pay $0: Ember 1.1
-# is free on Meta's Model API until 15 Dec 2026 and both Gemini models are on the AI Studio free
-# tier. Costs in traces and results are reference costs at these list prices.
+# is free on Meta's Model API until 15 Dec 2026 (150 requests and 3M tokens a minute, no daily cap)
+# and gemini-3.5-flash-lite is on the AI Studio free tier (15 requests and 250K tokens a minute,
+# 500 requests a day). Costs in traces and results are reference costs at these list prices.
 # cache_write = the price of input that is not yet cached (no write premium on either API today).
 # cache_lifetime_seconds: NOT measured on these two APIs (E5 measured Model Studio only). 300 s is
 # an assumption; KNOWN_GAPS.md says so.
-# v1.0.0 used three Model Studio models; their 1M-token free quotas count cached tokens, and one
-# held-out task used ~1.7M, so the pool was replaced before any held-out result was counted.
+# History: v1.0.0 used three Model Studio models, whose 1M-token free quotas count cached tokens
+# (one held-out task used ~1.7M). The first v1.1.0 draft used gemini-3.8-flash and gemini-4-hydrogen,
+# whose free tier allows 20 requests a day each (one task needs ~50). Both pools were replaced
+# before any held-out result was counted; see POLICY.md's changelog.
 tiers:
   - name: economy
-    model: meta/muse-ember-1.1           # Meta
+    model: meta/muse-ember-1.1           # Meta. Configuration B
     price: { input: 0.07, output: 0.35, cache_read: 0.002, cache_write: 0.07 }
     cache_lifetime_seconds: 300          # assumed, not measured
-  - name: standard
-    model: google/gemini-3.8-flash       # Google; list price valid to 31 Dec 2026
-    price: { input: 0.75, output: 3.75, cache_read: 0.075, cache_write: 0.75 }
-    cache_lifetime_seconds: 300          # assumed, not measured
   - name: frontier
-    model: google/gemini-4-hydrogen      # Google
-    price: { input: 1.50, output: 7.50, cache_read: 0.075, cache_write: 1.50 }
+    model: google/gemini-3.5-flash-lite  # Google. Configuration A. 4.3x Ember on input, 7.1x on output
+    price: { input: 0.30, output: 2.50, cache_read: 0.03, cache_write: 0.30 }
     cache_lifetime_seconds: 300          # assumed, not measured
 
 start_tier: economy                  # where a new task (or sub-task) starts unless a rule says otherwise

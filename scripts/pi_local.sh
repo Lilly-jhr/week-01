@@ -12,13 +12,13 @@ key() { grep -E "^$1=" "$ROOT/.env" | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$/
 ENVARGS=(); for kv in "$@"; do ENVARGS+=(-e "$kv"); done
 set +e
 podman run --rm --userns=keep-id --user 1000:1000 \
-  -e HOME=/tmp -e PI_CODING_AGENT_DIR=/tmp/agent -e DASHSCOPE_API_KEY="$(key DASHSCOPE_API_KEY)" -e META_API_KEY="$(key META_API_KEY)" -e GEMINI_API_KEY="$(key GEMINI_API_KEY)" -e ROUTER_TRACE_DIR=/out "${ENVARGS[@]}" \
+  -e HOME=/tmp -e PI_CODING_AGENT_DIR=/tmp/agent -e DASHSCOPE_API_KEY="$(key DASHSCOPE_API_KEY)" -e META_API_KEY="$(key META_API_KEY)" -e GEMINI_API_KEY="$(key GEMINI_API_KEY)" -e ROUTER_TRACE_DIR=/out -e PACER_TRACE_DIR=/out -e PACER_LIMITS=/cfg/rate-limits.json -e PACER_RESUME=0 "${ENVARGS[@]}" \
   -v "$WS:/work:z" -v "$ROOT/plugin/router:/opt/router/plugin/router:ro,z" -v "$ROOT/policy:/opt/router/policy:ro,z" \
   -v "$ROOT/pi-config:/cfg:ro,z" -v "$OUT:/out:z" \
   --entrypoint sh localhost/trp-pi:1.8.0 -c \
   'mkdir -p /tmp/agent && cp /cfg/models.json /tmp/agent/ && cd /work && \
    pi --mode json -p --provider "${0%%/*}" --model "${0#*/}" --session-dir /out/sessions \
-      -e /opt/router/plugin/router/index.ts "$1"' \
+      -e /opt/router/plugin/router/pacer.ts -e /opt/router/plugin/router/index.ts "$1"' \
   "$MODEL" "$PROMPT" > "$OUT/events.jsonl" 2> "$OUT/stderr.txt"
 RC=$?
 set -e

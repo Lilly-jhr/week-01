@@ -1,0 +1,7 @@
+{
+  "_about": "Free-tier limits per model, read from each provider's dashboard on 2026-12-12 (AI Studio rate-limit page; Meta Model API docs). Used only by plugin/router/pacer.ts, which every configuration (A, B, Best) loads. rpm = requests per minute, tpm = tokens per minute, rpd = requests per day (null = no daily cap).",
+  "google/gemini-3.5-flash-lite": { "rpm": 15, "tpm": 250000, "rpd": 500 },
+  "google/gemini-3.8-flash": { "rpm": 5, "tpm": 250000, "rpd": 20 },
+  "google/gemini-4-hydrogen": { "rpm": 5, "tpm": 250000, "rpd": 20 },
+  "meta/muse-ember-1.1": { "rpm": 150, "tpm": 3000000, "rpd": null }
+}

@@ -1,14 +1,15 @@
 """Harbor 0.28.0 agent adapter: Harbor's built-in `pi` agent plus our model pool and router plugin.
 
 One adapter runs all three configurations so they differ only in what the brief says they differ in:
-  A    -m google/gemini-4-hydrogen   (pinned strongest, Pi's default effort; no plugin)
-  B    -m meta/muse-ember-1.1        (pinned cheapest; no plugin)
+  A    -m google/gemini-3.5-flash-lite (pinned strongest, Pi's default effort; no router)
+  B    -m meta/muse-ember-1.1          (pinned cheapest; no router)
   Best -m meta/muse-ember-1.1 --ak router=true [--ak engine=rules|llm-judge]
 
 What it changes relative to harbor.agents.installed.pi.Pi (whose run() it otherwise mirrors):
   * installs Node 22 + Pi 1.8.0 from build/pi-bundle-1.8.0.tar.gz instead of downloading them;
   * writes pi-config/models.json (adds the meta provider; google is built into Pi) as Pi's models.json;
   * passes only the API keys the run needs (see _key_env) from the host environment into the agent;
+  * every configuration loads plugin/router/pacer.ts (free-tier per-minute limits; never changes a request);
   * for Best: uploads plugin/router (with its node_modules) and policy/ to /opt/router and adds
     `--extension /opt/router/plugin/router/index.ts`; router traces go to <agent logs>/router/,
     which Harbor copies back into the trial directory.
@@ -115,18 +116,24 @@ class RoutedPi(Pi):
             filename="models.json",
         )
 
-        extension_args = ""
+        # Every configuration loads the pacer (plugin/router/pacer.ts): it keeps Pi inside the free
+        # tier's per-minute limits and never changes a request. Only Best also loads the router.
+        await self.exec_as_root(environment, command=f"mkdir -p {REMOTE_ROUTER}/plugin {REMOTE_ROUTER}/pi-config")
+        await environment.upload_dir(REPO / "plugin" / "router", (REMOTE_ROUTER / "plugin" / "router").as_posix())
+        await environment.upload_file(REPO / "pi-config" / "rate-limits.json", (REMOTE_ROUTER / "pi-config" / "rate-limits.json").as_posix())
+        env["PACER_LIMITS"] = (REMOTE_ROUTER / "pi-config" / "rate-limits.json").as_posix()
+        env["PACER_TRACE_DIR"] = (self.environment_logs_dir / "pacer").as_posix()
+        env["PACER_RESUME"] = "0" if self._router else "1"  # in Best the router's R-FAILOVER resumes
+        extension_args = f"--extension {shlex.quote((REMOTE_ROUTER / 'plugin/router/pacer.ts').as_posix())} "
         if self._router:
-            await self.exec_as_root(environment, command=f"mkdir -p {REMOTE_ROUTER}/plugin")
-            await environment.upload_dir(REPO / "plugin" / "router", (REMOTE_ROUTER / "plugin" / "router").as_posix())
             await environment.upload_dir(REPO / "policy", (REMOTE_ROUTER / "policy").as_posix())
-            await self.exec_as_root(environment, command=f"chmod -R a+rX {REMOTE_ROUTER}")
-            extension_args = f"--extension {shlex.quote((REMOTE_ROUTER / 'plugin/router/index.ts').as_posix())} "
+            extension_args += f"--extension {shlex.quote((REMOTE_ROUTER / 'plugin/router/index.ts').as_posix())} "
             env["ROUTER_ENGINE"] = self._engine
             env["ROUTER_TRACE_DIR"] = (self.environment_logs_dir / "router").as_posix()
             if os.environ.get("ROUTER_OFF"):
                 env["ROUTER_OFF"] = os.environ["ROUTER_OFF"]
 
+        await self.exec_as_root(environment, command=f"chmod -R a+rX {REMOTE_ROUTER}")
         cli_flags = self.build_cli_flags()
         if cli_flags:
             cli_flags += " "
