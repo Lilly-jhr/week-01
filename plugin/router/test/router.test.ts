@@ -32,7 +32,7 @@ const est = (from: number, now = Date.now(), cache = warmCache(now)) => (to: num
 const stay = (tier: number): Advice => ({ engine: "test", tier, effort: null, confidence: 0.9, rationale: "test" });
 
 test("policy.yaml loads and validates", () => {
-  assert.equal(P.version, "1.0.0");
+  assert.equal(P.version, "1.1.0");
   assert.deepEqual(P.tiers.map((t) => t.name), ["economy", "standard", "frontier"]);
   assert.equal(P.floor_tier, 2);
 });
@@ -117,7 +117,7 @@ test("floors are applied last: confident advice and injected text cannot go belo
 
 test("kill switch pins configuration A's model", () => {
   const d = decide({ policy: P, off: true, tier: 0, effort: "low", features: F(), advice: stay(0), floorTier: -1, estimate: est(0) });
-  assert.equal(P.tiers[d.tier].model, "modelstudio/deepseek-v4-pro-0813");
+  assert.equal(P.tiers[d.tier].model, "google/gemini-4-hydrogen");
   assert.equal(d.effort, "medium");
   assert.equal(d.rule, "R-OFF");
 });
@@ -153,7 +153,12 @@ test("step down needs green evidence; low-confidence advice is ignored", () => {
   const red = decide({ policy: P, off: false, tier: 2, effort: "medium", features: F({ tier: 2, calls_since_failure: 1 }), advice: down, floorTier: -1, estimate: est(2, now, cache) });
   assert.equal(red.tier, 2); assert.equal(red.rule, "R-STEPDOWN");
   const green = decide({ policy: P, off: false, tier: 2, effort: "medium", features: F({ tier: 2, last_test: "pass" }), advice: down, floorTier: -1, estimate: est(2, now, cache) });
-  assert.equal(green.tier, 1); assert.equal(green.rule, "R-STEPDOWN");
+  // v1.1 pool: frontier and standard share a cache-read price, so frontier -> standard on a warm
+  // cache pays back too slowly (~8 calls); the router skips to economy, which pays back at once.
+  assert.equal(green.rule, "R-STEPDOWN");
+  const pb1 = est(2, now, cache)(1).payback_calls!, pb0 = est(2, now, cache)(0).payback_calls!;
+  assert.equal(green.tier, pb1 <= P.payback_calls ? 1 : pb0 <= P.payback_calls ? 0 : 2);
+  if (pb1 > P.payback_calls) assert.match(green.reason, /skips/);
   const low = decide({ policy: P, off: false, tier: 2, effort: "medium", features: F({ tier: 2, last_test: "pass" }), advice: { ...down, confidence: 0.3 }, floorTier: -1, estimate: est(2, now, cache) });
   assert.equal(low.tier, 2); assert.equal(low.rule, "R-ENGINE-CONFIDENCE");
 });
@@ -198,4 +203,10 @@ test("R-FAILOVER: retry first on 429/503, switch after 2 in a row; 413 switches 
   assert.equal(failoverTier(P, 2, 2, "overload", 2), null, "frontier floor: keep retrying frontier");
   assert.equal(failoverTier(P, 1, -1, "too_large", 1), 2);
   assert.equal(failoverTier(P, 1, -1, "other", 5), null);
+  // free quota used up: Pi does not retry these, so the router switches at once
+  assert.equal(errorKind('403 {"error":{"message":"The free quota has been exhausted.","code":"insufficient_quota"}}'), "quota");
+  assert.equal(errorKind("429 You exceeded your current quota. Quota exceeded for metric: generate_content_free_tier_requests"), "quota");
+  assert.equal(failoverTier(P, 0, -1, "quota", 1), 1);
+  assert.equal(failoverTier(P, 2, -1, "quota", 1), 1, "top tier out of quota: one tier down");
+  assert.equal(failoverTier(P, 2, 2, "quota", 1), null, "never below the floor");
 });

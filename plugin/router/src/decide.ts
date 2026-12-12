@@ -129,8 +129,21 @@ export function decide(inp: DecideInput): Decision {
       blocked = "R-NOSWITCH-STREAK"; want = cur;
       reason = `stay on ${name(cur)}: only ${f.calls_since_switch} calls since the last switch (min ${p.min_calls_between_switches})`;
     } else if (est.payback_calls !== null && est.payback_calls > p.payback_calls) {
-      blocked = "R-NOSWITCH-WARM"; want = cur;
-      reason = `stay on ${name(cur)}: a step down pays back after ${est.payback_calls === Infinity ? "never" : est.payback_calls.toFixed(1)} calls (limit ${p.payback_calls})`;
+      // The tier just below does not pay back in time (e.g. two tiers with the same cache-read
+      // price). Try the tiers below it, never under the floor, and take the first that does.
+      const slowPayback = est.payback_calls;
+      let alt = -1;
+      for (let t = want - 1; t >= Math.max(0, inp.floorTier); t--) {
+        const e = inp.estimate(t);
+        if (e.payback_calls === null || e.payback_calls <= p.payback_calls) { alt = t; break; }
+      }
+      if (alt >= 0) {
+        reason = `${reason}; skips ${name(want)} (pays back after ${slowPayback === Infinity ? "never" : slowPayback.toFixed(1)} calls, limit ${p.payback_calls}) for ${name(alt)}`;
+        want = alt;
+      } else {
+        blocked = "R-NOSWITCH-WARM"; want = cur;
+        reason = `stay on ${name(cur)}: a step down pays back after ${slowPayback === Infinity ? "never" : slowPayback.toFixed(1)} calls (limit ${p.payback_calls})`;
+      }
     }
   }
   if (blocked && rule !== "R-EFFORT-FIRST") rule = blocked;
@@ -150,10 +163,17 @@ export function decide(inp: DecideInput): Decision {
     estimate: want === candidate ? est : inp.estimate(want) };
 }
 
-/** Classify a provider error message from Pi (stopReason "error"). */
-export function errorKind(msg: string | null | undefined): "rate_limit" | "overload" | "too_large" | "other" {
+/**
+ * Classify a provider error message from Pi (stopReason "error").
+ * "quota": the free quota is used up (Model Studio 403 insufficient_quota) or the provider says
+ * "quota exceeded" (Gemini's free-tier 429s). Pi 1.8.0 does not retry these (its
+ * NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN), so waiting cannot help: switch at once.
+ */
+export type ErrorKind = "rate_limit" | "overload" | "too_large" | "quota" | "other";
+export function errorKind(msg: string | null | undefined): ErrorKind {
   const m = String(msg ?? "");
   if (/\b413\b|too large|payload too large|request entity/i.test(m)) return "too_large";
+  if (/insufficient_quota|free quota has been exhausted|quota exceeded|exceeded your current quota|usage limit reached|available balance|out of budget/i.test(m)) return "quota";
   if (/\b429\b|rate.?limit|too many requests|quota|throttl/i.test(m)) return "rate_limit";
   if (/\b50[0234]\b|overload|unavailable|internal server error|bad gateway|timeout/i.test(m)) return "overload";
   return "other";
@@ -163,8 +183,9 @@ export function errorKind(msg: string | null | undefined): "rate_limit" | "overl
  * R-FAILOVER: after `count` errors of one kind in a row on the current tier, which tier to use next.
  * Returns null to keep retrying the same model (Pi backs off by itself). Never below the floor.
  */
-export function failoverTier(p: Policy, tier: number, floorTier: number, kind: ReturnType<typeof errorKind>, count: number): number | null {
+export function failoverTier(p: Policy, tier: number, floorTier: number, kind: ErrorKind, count: number): number | null {
   const need = kind === "too_large" ? (p.failover_too_large_at_once ? 1 : p.failover_overload)
+    : kind === "quota" ? (p.failover_quota_at_once ? 1 : p.failover_rate_limit)
     : kind === "rate_limit" ? p.failover_rate_limit : kind === "overload" ? p.failover_overload : Infinity;
   if (count < need) return null;
   const top = p.tiers.length - 1;

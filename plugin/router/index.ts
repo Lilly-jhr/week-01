@@ -59,12 +59,13 @@ export default function router(pi: ExtensionAPI) {
 
   const engineName = env.ROUTER_ENGINE ?? "rules";
   const engine: Engine = engineName === "llm-judge"
-    ? makeJudgeEngine({ baseUrl: env.ROUTER_JUDGE_BASE_URL ?? "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-        apiKey: env.DASHSCOPE_API_KEY, model: env.ROUTER_JUDGE_MODEL ?? "qwen3.7-flash", provider: "modelstudio" })
+    ? makeJudgeEngine({ baseUrl: env.ROUTER_JUDGE_BASE_URL ?? "https://api.meta.ai/v1",
+        apiKey: env.META_API_KEY, model: env.ROUTER_JUDGE_MODEL ?? "muse-ember-1.1", provider: "meta" })
     : rulesEngine;
 
   const nTiers = policy?.tiers.length ?? 0;
   const S = {
+    blockedUntil: [] as number[], // per tier: skip until this time (ms) after a quota error (R-FAILOVER)
     off: !!policyError || env.ROUTER_OFF === "1",
     started: false,
     tier: policy?.start_tier ?? 0,
@@ -141,6 +142,17 @@ export default function router(pi: ExtensionAPI) {
   }
 
   /** One routing decision for the next call. `kind` is start (first call) or turn (after a turn). */
+  /** R-FAILOVER: a tier that answered with a quota error is skipped until its cooldown ends. */
+  const isBlocked = (t: number) => (S.blockedUntil[t] ?? 0) > Date.now();
+  function routeAround(want: number, cur: number): number | null {
+    if (!isBlocked(want)) return want;
+    const lo = Math.max(0, floorTier());
+    if (cur >= lo && !isBlocked(cur)) return cur;
+    for (let t = want + 1; t < nTiers; t++) if (!isBlocked(t)) return t;
+    for (let t = want - 1; t >= lo; t--) if (!isBlocked(t)) return t;
+    return null;
+  }
+
   async function route(ctx: ExtensionContext, kind: "start" | "turn") {
     if (!policy) return;
     const now = Date.now();
@@ -176,6 +188,13 @@ export default function router(pi: ExtensionAPI) {
           usage: toPiUsage(advice.usage) } as any);
       }
       d = decide({ policy, off: S.off, tier: S.tier, effort: S.effort, features: f, advice, floorTier: floorTier(), estimate });
+    }
+    if (!S.off) {
+      const alt = routeAround(d.tier, S.tier);
+      if (alt !== null && alt !== d.tier) {
+        d = { ...d, tier: alt, effort: alt !== S.tier ? policy.start_effort : d.effort, rule: "R-FAILOVER", blocked_by: "R-FAILOVER",
+          reason: `${policy.tiers[d.tier].model} is skipped after a quota error (${d.rule}: ${d.reason}); using ${policy.tiers[alt].model}` };
+      }
     }
     const from = { tier: policy.tiers[S.tier].name, model: policy.tiers[S.tier].model, effort: S.effort };
     const switched = d.tier !== S.tier && kind === "turn";
@@ -282,21 +301,40 @@ export default function router(pi: ExtensionAPI) {
     const kind = errorKind(message);
     S.errCount = S.errKind === kind ? S.errCount + 1 : 1;
     S.errKind = kind;
-    const target = S.off ? null : failoverTier(policy, S.tier, floorTier(), kind, S.errCount);
+    const errCount = S.errCount;
+    if (kind === "quota") {
+      const forTask = /insufficient_quota|free quota has been exhausted|per.?day|usage limit reached|available balance|out of budget/i.test(String(message ?? ""));
+      S.blockedUntil[S.tier] = forTask ? Infinity : Date.now() + policy.quota_cooldown_s * 1000;
+    }
+    const raw = S.off ? null : failoverTier(policy, S.tier, floorTier(), kind, S.errCount);
+    const target = raw === null ? null : routeAround(raw, S.tier);
     const from = { tier: policy.tiers[S.tier].name, model: policy.tiers[S.tier].model, effort: S.effort };
     let res: { ok: boolean; error?: string } = { ok: true };
+    // Pi 1.8.0 retries 429/5xx by itself (and re-reads the model first), but not quota or 413
+    // errors: for those the run would end here. After switching, queue one follow-up so it goes on.
+    const piRetries = kind === "rate_limit" || kind === "overload";
+    let resumed = false;
     if (target !== null) {
       res = await apply(ctx, target, policy.start_effort);
-      if (res.ok) { S.tier = target; S.effort = policy.start_effort; S.callsSinceSwitch = 0; ledger.switches++; S.errCount = 0; S.errKind = null; }
+      if (res.ok) {
+        S.tier = target; S.effort = policy.start_effort; S.callsSinceSwitch = 0; ledger.switches++; S.errCount = 0; S.errKind = null;
+        if (!piRetries) {
+          pi.sendMessage({ customType: "router-failover", display: true,
+            content: `[router] The last model call failed (${kind}) and the router switched to ${policy.tiers[target].model}. Continue the task from where you stopped.` },
+            { triggerTurn: true, deliverAs: "followUp" });
+          resumed = true;
+        }
+      }
     }
     S.seq++;
     write({ kind: "decision", decision_id: `${runId}#${S.seq}`, call: S.call + 1, trigger: "provider_error",
       engine: { name: "none", inputs: null, output: null }, rule: target !== null ? "R-FAILOVER" : "RETRY",
-      reason: target !== null ? `${kind} error ${S.errCount || "x"} times on ${from.model}: switch to ${policy.tiers[target].model}`
+      reason: target !== null ? `${kind} error ${errCount} time(s) on ${from.model}: switch to ${policy.tiers[target].model}`
         : `${kind} error on ${from.model} (${S.errCount} in a row): Pi backs off and retries the same model`,
       error: String(message ?? "").slice(0, 300), error_kind: kind,
       from, to: { tier: policy.tiers[S.tier].name, model: policy.tiers[S.tier].model, effort: S.effort },
       switched: target !== null && res.ok, effort_changed: false, applied_ok: res.ok, apply_error: res.error ?? null,
+      pi_retries: piRetries, resumed,
       floor: { tier: floorTier() >= 0 ? policy.tiers[floorTier()].name : null, sensitive_paths: signals.touchedSensitive.slice(0, 10) },
       estimate: null, usage: null });
   }

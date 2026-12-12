@@ -34,7 +34,9 @@ export function makeJudgeEngine(opts: { baseUrl: string; apiKey: string | undefi
           method: "POST", signal: ctrl.signal,
           headers: { "content-type": "application/json", authorization: `Bearer ${opts.apiKey}` },
           body: JSON.stringify({
-            model: opts.model, max_tokens: 120, temperature: 0, enable_thinking: false,
+            model: opts.model, max_tokens: 120, temperature: 0,
+            // no thinking for the judge: Model Studio uses enable_thinking, OpenAI-style APIs reasoning_effort
+            ...(opts.provider === "modelstudio" ? { enable_thinking: false } : { reasoning_effort: "minimal" }),
             response_format: { type: "json_object" },
             messages: [{ role: "system", content: SYSTEM }, { role: "user", content: JSON.stringify(f) }],
           }),

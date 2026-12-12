@@ -45,6 +45,8 @@ export interface Policy {
   failover_rate_limit: number;
   failover_overload: number;
   failover_too_large_at_once: boolean;
+  failover_quota_at_once: boolean;
+  quota_cooldown_s: number;
   subtask_max_concurrent: number;
   subtask_inherit_floor: boolean;
   subtask_timeout_s: number;
@@ -153,6 +155,8 @@ export function validatePolicy(raw: any): Policy {
     failover_rate_limit: num(raw, "R-FAILOVER.rate_limit_errors_before_switch", 1),
     failover_overload: num(raw, "R-FAILOVER.overload_errors_before_switch", 1),
     failover_too_large_at_once: bool(raw, "R-FAILOVER.too_large_switch_at_once"),
+    failover_quota_at_once: bool(raw, "R-FAILOVER.quota_exhausted_switch_at_once"),
+    quota_cooldown_s: num(raw, "R-FAILOVER.quota_cooldown_seconds", 1),
     subtask_max_concurrent: num(raw, "R-SUBTASK.max_concurrent", 1),
     subtask_inherit_floor: bool(raw, "R-SUBTASK.inherit_floor"),
     subtask_timeout_s: num(raw, "R-SUBTASK.timeout_seconds", 1),

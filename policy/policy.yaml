@@ -7,30 +7,33 @@
 #
 # The plugin checks this file when it starts. If anything is missing or wrong it refuses to route
 # and pins the strongest model (the same state as R-OFF). A missing value is never read as a default.
-version: "1.0.0"
-updated: 2026-12-11
+version: "1.1.0"
+updated: 2026-12-12
 owner: Developer Tooling team. Changes need a pull request; the floors section also needs Security's review.
 
 # ── Models the router may use, cheapest first ────────────────────────────────────────────────
-# Prices: USD per million tokens, Alibaba Model Studio (Singapore) list prices read on 2026-12-08.
-# cache_write is the price of input that is not yet cached; Model Studio has no write premium (E0),
-# so it equals input. cache_lifetime_seconds is how long an idle cache stays warm (experiment E5).
+# Prices: USD per million tokens, published list prices read on 2026-12-12
+# (dev.meta.ai/docs/pricing-rate-limits and aistudio.google.com/docs/pricing). We pay $0: Ember 1.1
+# is free on Meta's Model API until 15 Dec 2026 and both Gemini models are on the AI Studio free
+# tier. Costs in traces and results are reference costs at these list prices.
+# cache_write = the price of input that is not yet cached (no write premium on either API today).
+# cache_lifetime_seconds: NOT measured on these two APIs (E5 measured Model Studio only). 300 s is
+# an assumption; KNOWN_GAPS.md says so.
+# v1.0.0 used three Model Studio models; their 1M-token free quotas count cached tokens, and one
+# held-out task used ~1.7M, so the pool was replaced before any held-out result was counted.
 tiers:
   - name: economy
-    model: modelstudio/qwen3.7-flash
-    price: { input: 0.03, output: 0.13, cache_read: 0.006, cache_write: 0.03 }
-    price_above_input_tokens:        # this model is dearer for long requests
-      - { above: 32000,  input: 0.10, output: 0.40, cache_read: 0.02, cache_write: 0.10 }
-      - { above: 256000, input: 0.20, output: 0.80, cache_read: 0.04, cache_write: 0.20 }
-    cache_lifetime_seconds: 180      # warm at 184 s, cold at 214 s (E5)
+    model: meta/muse-ember-1.1           # Meta
+    price: { input: 0.07, output: 0.35, cache_read: 0.002, cache_write: 0.07 }
+    cache_lifetime_seconds: 300          # assumed, not measured
   - name: standard
-    model: modelstudio/deepseek-v4.1-flash
-    price: { input: 0.30, output: 1.20, cache_read: 0.006, cache_write: 0.30 }
-    cache_lifetime_seconds: 180      # not measured: the shortest lifetime we observed
+    model: google/gemini-3.8-flash       # Google; list price valid to 31 Dec 2026
+    price: { input: 0.75, output: 3.75, cache_read: 0.075, cache_write: 0.75 }
+    cache_lifetime_seconds: 300          # assumed, not measured
   - name: frontier
-    model: modelstudio/deepseek-v4-pro-0813
-    price: { input: 1.32, output: 3.96, cache_read: 0.132, cache_write: 1.32 }
-    cache_lifetime_seconds: 900      # still warm at 905 s (E5); upper bound not measured
+    model: google/gemini-4-hydrogen      # Google
+    price: { input: 1.50, output: 7.50, cache_read: 0.075, cache_write: 1.50 }
+    cache_lifetime_seconds: 300          # assumed, not measured
 
 start_tier: economy                  # where a new task (or sub-task) starts unless a rule says otherwise
 start_effort: medium                 # Pi's own default thinking level
@@ -67,7 +70,8 @@ R-ENGINE-CONFIDENCE:
 # ── When to step UP (signals from the run itself) ────────────────────────────────────────────
 R-EFFORT-FIRST:
   enabled: true                      # on failing tests, raise thinking before changing model:
-                                     # on this provider an effort change keeps the cache (E2)
+                                     # an effort change kept the cache on Model Studio (E2);
+                                     # not re-measured on Meta or Gemini
 R-STEPUP-TESTFAIL: { failed_test_runs_in_a_row: 2 }
 R-STEPUP-CMDFAIL:  { failed_commands: 3, within_last_tool_results: 6 }
 R-STEPUP-REEDIT:   { edits_to_same_region: 3, region_lines: 20 }
@@ -86,6 +90,9 @@ R-FAILOVER:
   rate_limit_errors_before_switch: 2   # HTTP 429: after this many in a row on one model, switch model
   overload_errors_before_switch: 2     # HTTP 503/5xx/overloaded: same
   too_large_switch_at_once: true       # HTTP 413: retrying the same request cannot help; switch now
+  quota_exhausted_switch_at_once: true # free quota used up (e.g. 403 insufficient_quota): switch now
+  quota_cooldown_seconds: 600          # after a quota error the model is skipped for this long; for
+                                       # "free quota exhausted" / per-day limits, for the whole task
   # target: one tier up if there is one, else one tier down, never below a floor
 
 # ── Sub-tasks ────────────────────────────────────────────────────────────────────────────────

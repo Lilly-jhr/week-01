@@ -1,14 +1,14 @@
 """Harbor 0.28.0 agent adapter: Harbor's built-in `pi` agent plus our model pool and router plugin.
 
 One adapter runs all three configurations so they differ only in what the brief says they differ in:
-  A    -m modelstudio/deepseek-v4-pro-0813   (pinned strongest, Pi's default effort; no plugin)
-  B    -m modelstudio/qwen3.7-flash          (pinned cheapest; no plugin)
-  Best -m modelstudio/qwen3.7-flash --ak router=true [--ak engine=rules|llm-judge]
+  A    -m google/gemini-4-hydrogen   (pinned strongest, Pi's default effort; no plugin)
+  B    -m meta/muse-ember-1.1        (pinned cheapest; no plugin)
+  Best -m meta/muse-ember-1.1 --ak router=true [--ak engine=rules|llm-judge]
 
 What it changes relative to harbor.agents.installed.pi.Pi (whose run() it otherwise mirrors):
   * installs Node 22 + Pi 1.8.0 from build/pi-bundle-1.8.0.tar.gz instead of downloading them;
-  * writes pi-config/models.json (the Model Studio pool) as Pi's models.json;
-  * passes DASHSCOPE_API_KEY from the host environment into the agent process only;
+  * writes pi-config/models.json (adds the meta provider; google is built into Pi) as Pi's models.json;
+  * passes only the API keys the run needs (see _key_env) from the host environment into the agent;
   * for Best: uploads plugin/router (with its node_modules) and policy/ to /opt/router and adds
     `--extension /opt/router/plugin/router/index.ts`; router traces go to <agent logs>/router/,
     which Harbor copies back into the trial directory.
@@ -17,6 +17,7 @@ Usage: harbor run ... -a harbor_ext.routed_pi:RoutedPi --ak version=1.8.0 [--ak 
 from __future__ import annotations
 
 import os
+import re
 import shlex
 import uuid
 from pathlib import Path, PurePosixPath
@@ -27,6 +28,7 @@ from harbor.agents.installed import pi as pi_mod
 from harbor.agents.installed.pi import Pi, PiOptions
 
 REPO = Path(__file__).resolve().parents[1]
+KEY_VARS = {"modelstudio": "DASHSCOPE_API_KEY", "meta": "META_API_KEY", "google": "GEMINI_API_KEY"}
 REMOTE_ROUTER = PurePosixPath("/opt/router")
 CONFIG_DIR = pi_mod._REMOTE_PI_CONFIG_DIR
 PI_CLI = "/opt/pi/lib/node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"
@@ -79,14 +81,31 @@ class RoutedPi(Pi):
 
     @classmethod
     def check_model_credentials(cls, connection, *, kwargs, env, explicit_env=None):
-        if not os.environ.get("DASHSCOPE_API_KEY"):
-            raise ValueError("DASHSCOPE_API_KEY is not set in the environment running harbor")
+        # Keys are checked per run in run(): which ones are needed depends on the model and router.
+        return None
+
+    def _key_env(self, provider: str) -> dict[str, str]:
+        """Only the API keys the run needs enter the container: the pinned model's provider, plus
+        every provider in the policy's tiers when the router is on. Keys come from the host env."""
+        providers = {provider}
+        if self._router:
+            policy = (REPO / "policy" / "policy.yaml").read_text()
+            providers |= set(re.findall(r"^\s+model:\s*([a-z0-9-]+)/", policy, re.M))
+        env = {}
+        for prov in sorted(providers):
+            var = KEY_VARS.get(prov)
+            if var is None:
+                raise ValueError(f"no API key variable known for provider {prov!r}")
+            if not os.environ.get(var):
+                raise ValueError(f"{var} is not set in the environment running harbor (provider {prov})")
+            env[var] = os.environ[var]
+        return env
 
     async def run(self, instruction, environment, context) -> None:
         if not self.model_name or "/" not in self.model_name:
-            raise ValueError("model must be provider/model, e.g. modelstudio/qwen3.7-flash")
+            raise ValueError("model must be provider/model, e.g. meta/muse-ember-1.1")
         provider, model_id = self.model_name.split("/", 1)
-        env = {"DASHSCOPE_API_KEY": os.environ["DASHSCOPE_API_KEY"]}
+        env = self._key_env(provider)
 
         await self._ensure_config_dir(environment)
         await self._upload_config_text(
